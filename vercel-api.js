@@ -1,5 +1,6 @@
 const routes = {
   auth: () => import("./api-auth.js"),
+  devices: () => import("./api-devices.js"),
   global: () => import("./api-global.js"),
   keys: () => import("./api-keys.js"),
   logs: () => import("./api-logs.js"),
