@@ -9,7 +9,7 @@ const revision = { sql: "UPDATE system_state SET revision=revision+1,updated_at=
 
 export default async function handler(req, res) {
   res.setHeader("Cache-Control", "no-store");
-  const session = requireSession(req, res); if (!session) return;
+  const session = await requireSession(req, res); if (!session) return;
   try {
     if (req.method === "GET") {
       const r = await db.execute("SELECT *,key_code AS license_key,user_name AS username,CASE WHEN is_muted=1 THEN 'MUTED' WHEN is_lifetime=0 AND (expired_at IS NULL OR julianday(expired_at)<=julianday('now')) THEN 'EXPIRED' ELSE 'ACTIVE' END AS status FROM license_keys ORDER BY id DESC");
