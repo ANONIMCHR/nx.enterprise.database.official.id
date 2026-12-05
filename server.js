@@ -19,7 +19,7 @@ const staticFiles = {
   "/config.js": ["public/config.js", "text/javascript; charset=utf-8"],
   "/style.css": ["public/style.css", "text/css; charset=utf-8"]
 };
-const apiRoutes = new Set(["auth", "global", "keys", "logs", "staff", "status", "verify"]);
+const apiRoutes = new Set(["auth", "devices", "global", "keys", "logs", "staff", "status", "verify"]);
 
 function sendJson(res, status, data) {
   res.writeHead(status, {
