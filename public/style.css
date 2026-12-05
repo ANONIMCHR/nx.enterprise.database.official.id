@@ -16,4 +16,26 @@
 ::selection{background:#a3e6bf;color:#071009}
 
 .modal-field{display:grid;gap:8px;color:#bbb;font-size:11px;margin-top:18px}.modal-field input{height:40px;background:#171717;border:1px solid #333;border-radius:8px;padding:0 12px;color:white}.modal-check{display:flex;align-items:center;gap:8px;color:#bbb;font-size:11px;margin-top:14px}.modal-check input{accent-color:white}
- .sidebar-brand .brand-image.small{width:38px;height:38px;margin:0;border-radius:12px;flex:none}
+.sidebar-brand .brand-image.small{width:38px;height:38px;margin:0;border-radius:12px;flex:none}
+.device-filter-bar{padding:14px 16px;margin-bottom:16px}
+.device-toolbar{padding:0}
+.device-accounts-list{display:grid;gap:14px}
+.device-account-card{padding:0;overflow:hidden}
+.device-account-head{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:16px 20px;flex-wrap:wrap}
+.device-account-meta{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.device-account-meta strong{font-size:14px;letter-spacing:-.2px;color:#fff}
+.device-account-actions{display:flex;align-items:center;gap:7px;flex-wrap:wrap}
+.limit-pill{display:inline-flex;align-items:center;padding:5px 9px;border-radius:20px;border:1px solid #2e2e2e;background:#141414;color:#d8d8d8;font-size:9px;font-weight:700;letter-spacing:.05em}
+.limit-pill.limit-full{border-color:#663b3b;background:#2a1717;color:#ffb8b8}
+.status-banned{color:#ffb8b8;background:#2c1515;border-color:#6b3535}
+.current-pill{color:#a3e6bf;border-color:#a3e6bf44;background:#a3e6bf14;margin-left:6px}
+.mini-button.danger-mini{border-color:#533030;color:#f4a8a8}
+.mini-button.danger-mini:hover:not(:disabled){border-color:#b35c5c;background:#291616;color:#ffd0d0}
+.mini-button.accent-mini{border-color:#a3e6bf44;color:#c9f6d9}
+.mini-button.accent-mini:hover:not(:disabled){border-color:#a3e6bf;background:#16241c}
+.device-name-cell{display:flex;align-items:center;flex-wrap:wrap;gap:4px}
+.device-status-cell{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.limit-stepper{display:grid;grid-template-columns:46px 1fr 46px;gap:8px;align-items:center}
+.limit-stepper input{text-align:center}
+.limit-stepper .outline-button{height:40px;padding:0;font-size:12px}
+@media(max-width:700px){.device-account-head{padding:14px 16px}.device-filter-bar{padding:12px}}
