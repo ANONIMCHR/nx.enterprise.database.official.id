@@ -1,6 +1,6 @@
 import { db, requireSession, requireRole, audit } from "./db.js";
 export default async function handler(req, res) {
-  const session = requireSession(req, res); if (!session) return;
+  const session = await requireSession(req, res); if (!session) return;
   if (!requireRole(session, ["super_owner", "owner"], res)) return;
   if (req.method !== "POST") return res.status(405).json({ error: "Method not allowed" });
   const muted = req.body?.action === "mute";
