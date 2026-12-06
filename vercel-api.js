@@ -29,11 +29,6 @@ export async function dispatchVercelApi(route, req, res) {
       error: "Turso belum dikonfigurasi. Atur TURSO_DATABASE_URL dan TURSO_AUTH_TOKEN di environment."
     });
   }
-  if (route !== "verify" && (!process.env.SESSION_SECRET || process.env.SESSION_SECRET.length < 32)) {
-    return res.status(503).json({
-      error: "SESSION_SECRET belum valid. Atur secret minimal 32 karakter di environment."
-    });
-  }
 
   try {
     const { default: apiHandler } = await loadHandler();
