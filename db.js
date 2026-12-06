@@ -12,27 +12,29 @@ export const db = createClient({
   authToken
 });
 
-export const DEFAULT_DEVICE_LIMIT = 2;
+export const DEFAULT_DEVICE_LIMIT = 1;
 export const MAX_DEVICE_LIMIT = 5;
 
 export const ready = (async () => {
   await db.batch([
-    { sql: `CREATE TABLE IF NOT EXISTS staff (id INTEGER PRIMARY KEY AUTOINCREMENT, username TEXT NOT NULL UNIQUE COLLATE NOCASE, password TEXT NOT NULL, role TEXT NOT NULL CHECK(role IN ('super_owner','owner','reseller')), device_limit INTEGER NOT NULL DEFAULT ${DEFAULT_DEVICE_LIMIT})` },
-    { sql: `CREATE TABLE IF NOT EXISTS staff_devices (id INTEGER PRIMARY KEY AUTOINCREMENT, staff_id INTEGER NOT NULL, device_id TEXT NOT NULL, device_name TEXT NOT NULL, user_agent TEXT, ip_address TEXT, is_banned INTEGER NOT NULL DEFAULT 0, banned_by TEXT, banned_at TEXT, first_login_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, last_login_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, UNIQUE(staff_id, device_id), FOREIGN KEY (staff_id) REFERENCES staff(id) ON DELETE CASCADE)` },
-    { sql: `CREATE TABLE IF NOT EXISTS license_keys (id INTEGER PRIMARY KEY AUTOINCREMENT, key_code TEXT NOT NULL UNIQUE, user_name TEXT NOT NULL, product TEXT NOT NULL, expired_at TEXT, is_lifetime INTEGER DEFAULT 0, is_muted INTEGER DEFAULT 0, muted_by TEXT, muted_by_role TEXT, created_by TEXT, created_at TEXT DEFAULT CURRENT_TIMESTAMP)` },
+    { sql: `CREATE TABLE IF NOT EXISTS staff (id INTEGER PRIMARY KEY AUTOINCREMENT, username TEXT NOT NULL UNIQUE COLLATE NOCASE, password TEXT NOT NULL, role TEXT NOT NULL CHECK(role IN ('super_owner','owner','reseller')))` },
+    { sql: `CREATE TABLE IF NOT EXISTS license_keys (id INTEGER PRIMARY KEY AUTOINCREMENT, key_code TEXT NOT NULL UNIQUE, user_name TEXT NOT NULL, product TEXT NOT NULL, expired_at TEXT, is_lifetime INTEGER DEFAULT 0, is_muted INTEGER DEFAULT 0, muted_by TEXT, muted_by_role TEXT, device_limit INTEGER NOT NULL DEFAULT ${DEFAULT_DEVICE_LIMIT}, created_by TEXT, created_at TEXT DEFAULT CURRENT_TIMESTAMP)` },
+    { sql: `CREATE TABLE IF NOT EXISTS license_devices (id INTEGER PRIMARY KEY AUTOINCREMENT, license_id INTEGER NOT NULL, device_id TEXT NOT NULL, device_name TEXT NOT NULL, ip_address TEXT, is_banned INTEGER NOT NULL DEFAULT 0, banned_by TEXT, banned_at TEXT, first_login_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, last_login_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, UNIQUE(license_id, device_id), FOREIGN KEY (license_id) REFERENCES license_keys(id) ON DELETE CASCADE)` },
     { sql: `CREATE TABLE IF NOT EXISTS activity_logs (id INTEGER PRIMARY KEY AUTOINCREMENT, staff_id INTEGER, staff_username TEXT NOT NULL, staff_role TEXT NOT NULL, action TEXT NOT NULL, target TEXT, details TEXT, created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)` },
     { sql: `CREATE TABLE IF NOT EXISTS system_state (id INTEGER PRIMARY KEY CHECK(id=1), revision INTEGER NOT NULL DEFAULT 0, updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)` },
     { sql: `INSERT OR IGNORE INTO system_state(id,revision) VALUES(1,0)` },
     { sql: `CREATE INDEX IF NOT EXISTS idx_license_keys_product ON license_keys(product)` },
     { sql: `CREATE INDEX IF NOT EXISTS idx_license_keys_created ON license_keys(created_at)` },
-    { sql: `CREATE INDEX IF NOT EXISTS idx_staff_devices_staff_id ON staff_devices(staff_id)` },
-    { sql: `CREATE INDEX IF NOT EXISTS idx_staff_devices_last_login ON staff_devices(last_login_at)` }
+    { sql: `CREATE INDEX IF NOT EXISTS idx_license_devices_license_id ON license_devices(license_id)` },
+    { sql: `CREATE INDEX IF NOT EXISTS idx_license_devices_last_login ON license_devices(last_login_at)` }
   ], "write");
-  const staffColumns = await db.execute("PRAGMA table_info(staff)");
-  const staffColumnNames = new Set(staffColumns.rows.map(column => column.name));
-  if (!staffColumnNames.has("device_limit")) {
-    await db.execute(`ALTER TABLE staff ADD COLUMN device_limit INTEGER NOT NULL DEFAULT ${DEFAULT_DEVICE_LIMIT}`);
+
+  const keyColumns = await db.execute("PRAGMA table_info(license_keys)");
+  const keyColumnNames = new Set(keyColumns.rows.map(column => column.name));
+  if (!keyColumnNames.has("device_limit")) {
+    await db.execute(`ALTER TABLE license_keys ADD COLUMN device_limit INTEGER NOT NULL DEFAULT ${DEFAULT_DEVICE_LIMIT}`);
   }
+
   const logColumns = await db.execute("PRAGMA table_info(activity_logs)");
   const columnNames = new Set(logColumns.rows.map(column => column.name));
   if (!columnNames.has("staff_username")) {
@@ -59,9 +61,8 @@ export const ready = (async () => {
   }
 })();
 await ready;
+
 const COOKIE = "nx_session";
-const DEVICE_COOKIE = "nx_device";
-const DEVICE_ID_RE = /^[a-zA-Z0-9_-]{12,80}$/;
 const secret = process.env.SESSION_SECRET;
 if (process.env.VERCEL && (!secret || secret.length < 32)) {
   console.warn("SESSION_SECRET must be at least 32 characters in production.");
@@ -70,22 +71,11 @@ function sign(value) {
   if (!secret || secret.length < 32) throw new Error("SESSION_SECRET belum dikonfigurasi dengan benar.");
   return crypto.createHmac("sha256", secret).update(value).digest("base64url");
 }
-function readCookie(req, name) {
-  const raw = req.headers.cookie || "";
-  return raw.split(";").map(v => v.trim()).find(v => v.startsWith(`${name}=`))?.slice(name.length + 1) || "";
-}
-export function resolveDeviceId(req, supplied = "") {
-  const candidate = typeof supplied === "string" ? supplied.trim() : "";
-  if (DEVICE_ID_RE.test(candidate)) return candidate;
-  const fromCookie = readCookie(req, DEVICE_COOKIE).trim();
-  if (DEVICE_ID_RE.test(fromCookie)) return fromCookie;
-  return crypto.randomUUID();
-}
-export function parseDeviceName(userAgent = "", clientDeviceName = "") {
-  const cleanClient = typeof clientDeviceName === "string"
-    ? clientDeviceName.replace(/[\u0000-\u001F\u007F]/g, " ").replace(/\s+/g, " ").trim().slice(0, 80)
+export function parseDeviceName(userAgent = "", suppliedName = "") {
+  const cleanSupplied = typeof suppliedName === "string"
+    ? suppliedName.replace(/[\u0000-\u001F\u007F]/g, " ").replace(/\s+/g, " ").trim().slice(0, 80)
     : "";
-  if (cleanClient.length >= 3) return cleanClient;
+  if (cleanSupplied.length >= 2) return cleanSupplied;
   const ua = String(userAgent || "");
   let os = "Unknown Device";
   if (/iPhone/i.test(ua)) os = "iPhone";
@@ -99,16 +89,7 @@ export function parseDeviceName(userAgent = "", clientDeviceName = "") {
   else if (/Mac OS X|Macintosh/i.test(ua)) os = "macOS";
   else if (/CrOS/i.test(ua)) os = "ChromeOS";
   else if (/Linux/i.test(ua)) os = "Linux";
-
-  let browser = "";
-  if (/EdgA?\/|Edge\//i.test(ua)) browser = "Edge";
-  else if (/OPR\/|Opera/i.test(ua)) browser = "Opera";
-  else if (/SamsungBrowser\//i.test(ua)) browser = "Samsung Internet";
-  else if (/Firefox\/|FxiOS\//i.test(ua)) browser = "Firefox";
-  else if (/Chrome\/|CriOS\//i.test(ua)) browser = "Chrome";
-  else if (/Safari\//i.test(ua)) browser = "Safari";
-
-  return (browser ? `${os} · ${browser}` : os).slice(0, 80);
+  return os.slice(0, 80);
 }
 export function getClientIp(req) {
   const forwarded = req.headers["x-forwarded-for"];
@@ -119,22 +100,19 @@ export function getClientIp(req) {
       || "";
   return String(raw).replace(/^::ffff:/, "").slice(0, 64);
 }
-export function setSession(res, staff, deviceId) {
-  const payload = Buffer.from(JSON.stringify({ id: Number(staff.id), username: staff.username, role: staff.role, deviceId, exp: Date.now() + 8 * 60 * 60 * 1000 })).toString("base64url");
+export function setSession(res, staff) {
+  const payload = Buffer.from(JSON.stringify({ id: staff.id, username: staff.username, role: staff.role, exp: Date.now() + 8 * 60 * 60 * 1000 })).toString("base64url");
   const token = `${payload}.${sign(payload)}`;
   const secure = process.env.VERCEL || process.env.NODE_ENV === "production" ? "; Secure" : "";
-  const cookies = [`${COOKIE}=${token}; HttpOnly${secure}; SameSite=Lax; Path=/; Max-Age=28800`];
-  if (deviceId && DEVICE_ID_RE.test(deviceId)) {
-    cookies.push(`${DEVICE_COOKIE}=${deviceId}; HttpOnly${secure}; SameSite=Lax; Path=/; Max-Age=31536000`);
-  }
-  res.setHeader("Set-Cookie", cookies);
+  res.setHeader("Set-Cookie", `${COOKIE}=${token}; HttpOnly${secure}; SameSite=Lax; Path=/; Max-Age=28800`);
 }
 export function clearSession(res) {
   const secure = process.env.VERCEL || process.env.NODE_ENV === "production" ? "; Secure" : "";
   res.setHeader("Set-Cookie", `${COOKIE}=; HttpOnly${secure}; SameSite=Lax; Path=/; Max-Age=0`);
 }
 export function getSession(req) {
-  const token = readCookie(req, COOKIE);
+  const raw = req.headers.cookie || "";
+  const token = raw.split(";").map(v => v.trim()).find(v => v.startsWith(`${COOKIE}=`))?.slice(COOKIE.length + 1);
   if (!token) return null;
   const [payload, signature] = token.split(".");
   if (!payload || !signature) return null;
@@ -147,48 +125,10 @@ export function getSession(req) {
     return data;
   } catch { return null; }
 }
-export async function verifySession(req) {
+export function requireSession(req, res) {
   const session = getSession(req);
-  if (!session || !session.deviceId) {
-    return { ok: false, status: 401, error: "Silakan login kembali.", clear: !!session };
-  }
-  const result = await db.execute({
-    sql: `SELECT d.id AS device_row_id, d.is_banned, d.device_name, s.id AS staff_id, s.username, s.role, s.device_limit
-          FROM staff_devices d
-          JOIN staff s ON s.id = d.staff_id
-          WHERE d.staff_id = ? AND d.device_id = ?
-          LIMIT 1`,
-    args: [Number(session.id), String(session.deviceId)]
-  });
-  const row = result.rows[0];
-  if (!row) {
-    return { ok: false, status: 401, error: "Device ini telah dihapus dari akun. Silakan login kembali.", clear: true };
-  }
-  if (Number(row.is_banned) === 1) {
-    return { ok: false, status: 403, error: "Device ini telah dibanned. Hubungi Owner atau Super Owner.", clear: true };
-  }
-  return {
-    ok: true,
-    session: {
-      id: Number(row.staff_id),
-      username: row.username,
-      role: row.role,
-      device_limit: Number(row.device_limit ?? DEFAULT_DEVICE_LIMIT),
-      deviceId: String(session.deviceId),
-      deviceRowId: Number(row.device_row_id),
-      deviceName: row.device_name,
-      exp: session.exp
-    }
-  };
-}
-export async function requireSession(req, res) {
-  const verified = await verifySession(req);
-  if (!verified.ok) {
-    if (verified.clear) clearSession(res);
-    res.status(verified.status).json({ error: verified.error });
-    return null;
-  }
-  return verified.session;
+  if (!session) { res.status(401).json({ error: "Silakan login kembali." }); return null; }
+  return session;
 }
 export function requireRole(session, roles, res) {
   if (!roles.includes(session.role)) { res.status(403).json({ error: "Akses ditolak." }); return false; }
