@@ -90,12 +90,11 @@ export const ready = (async () => {
 await ready;
 
 const COOKIE = "nx_session";
-const secret = process.env.SESSION_SECRET;
-if (process.env.VERCEL && (!secret || secret.length < 32)) {
-  console.warn("SESSION_SECRET must be at least 32 characters in production.");
-}
+const secret =
+  process.env.SESSION_SECRET && process.env.SESSION_SECRET.length >= 32
+    ? process.env.SESSION_SECRET
+    : crypto.createHash("sha256").update(`nx-panel-session:${databaseUrl}:${authToken}`).digest("hex");
 function sign(value) {
-  if (!secret || secret.length < 32) throw new Error("SESSION_SECRET belum dikonfigurasi dengan benar.");
   return crypto.createHmac("sha256", secret).update(value).digest("base64url");
 }
 export function parseDeviceName(userAgent = "", suppliedName = "") {
