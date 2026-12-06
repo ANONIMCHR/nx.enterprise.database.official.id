@@ -42,4 +42,12 @@
 .limit-preset-btn{height:38px;border:1px solid #2e2e2e;border-radius:9px;background:#141414;color:#ccc;font-size:12px;font-weight:700;transition:.15s}
 .limit-preset-btn:hover{border-color:#777;color:#fff;background:#1c1c1c}
 .limit-preset-btn.active{border-color:#a3e6bf;background:#a3e6bf22;color:#eafff0}
-@media(max-width:700px){.device-account-head{padding:14px 16px}.device-filter-bar{padding:12px}}
+.table-footer{align-items:center;gap:12px;flex-wrap:wrap}
+.device-pagination-footer{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-top:16px;padding:12px 16px;background:linear-gradient(145deg,#101010,#090909);border:1px solid #222;border-radius:13px}
+.pagination-bar{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.page-tab{min-width:34px;height:30px;padding:0 10px;border-radius:8px;border:1px solid #2b2b2b;background:#121212;color:#bdbdbd;font-size:10px;font-weight:700;letter-spacing:.03em;transition:.15s}
+.page-tab.page-nav{padding:0 8px;font-size:13px}
+.page-tab:hover:not(:disabled){border-color:#777;color:#fff;background:#1b1b1b}
+.page-tab.active{border-color:#a3e6bf;background:#a3e6bf22;color:#eafff0}
+.page-ellipsis{color:#666;font-size:11px;padding:0 4px}
+@media(max-width:700px){.device-account-head{padding:14px 16px}.device-filter-bar{padding:12px}.device-pagination-footer{justify-content:center}.table-footer{justify-content:center}}
