@@ -19,7 +19,27 @@ const staticFiles = {
   "/config.js": ["public/config.js", "text/javascript; charset=utf-8"],
   "/style.css": ["public/style.css", "text/css; charset=utf-8"]
 };
-const apiRoutes = new Set(["auth", "devices", "global", "keys", "logs", "staff", "status", "verify"]);
+const apiRoutes = {
+  auth: () => import("./api-auth.js"),
+  devices: () => import("./api-devices.js"),
+  global: () => import("./api-global.js"),
+  keys: () => import("./api-keys.js"),
+  logs: () => import("./api-logs.js"),
+  staff: () => import("./api-staff.js"),
+  status: () => import("./api-status.js"),
+  verify: () => import("./api-verify.js")
+};
+
+function diagnoseApiError(error, fallback) {
+  const msg = String(error?.message || "");
+  if (/401|unauthorized|jwt|token/i.test(msg)) {
+    return "Token Turso (TURSO_AUTH_TOKEN) tidak valid atau kadaluarsa. Perbarui di Environment Variables lalu redeploy.";
+  }
+  if (/ERR_MODULE_NOT_FOUND|Cannot find module|does not provide an export/i.test(msg)) {
+    return "File API di server belum sinkron/lengkap. Pastikan semua file terbaru sudah di-push ke GitHub.";
+  }
+  return fallback;
+}
 
 function sendJson(res, status, data) {
   res.writeHead(status, {
@@ -81,7 +101,8 @@ const server = createServer(async (req, res) => {
   const url = new URL(req.url || "/", "http://localhost");
   if (url.pathname.startsWith("/api/")) {
     const route = url.pathname.slice("/api/".length);
-    if (!apiRoutes.has(route)) return sendJson(res, 404, { error: "API tidak ditemukan." });
+    const loadHandler = Object.hasOwn(apiRoutes, route) ? apiRoutes[route] : null;
+    if (!loadHandler) return sendJson(res, 404, { error: "API tidak ditemukan." });
     if (!process.env.TURSO_DATABASE_URL || !process.env.TURSO_AUTH_TOKEN) {
       return sendJson(res, 503, { error: "Turso belum dikonfigurasi. Atur TURSO_DATABASE_URL dan TURSO_AUTH_TOKEN di environment." });
     }
@@ -92,7 +113,7 @@ const server = createServer(async (req, res) => {
     try {
       req.query = Object.fromEntries(url.searchParams.entries());
       req.body = await readJsonBody(req);
-      const { default: handler } = await import(`./api-${route}.js`);
+      const { default: handler } = await loadHandler();
       await handler(req, createApiResponse(res));
       if (!res.writableEnded) {
         res.writeHead(204);
@@ -101,7 +122,7 @@ const server = createServer(async (req, res) => {
     } catch (error) {
       if (error.statusCode) return sendJson(res, error.statusCode, { error: error.message });
       console.error(`Local API ${route} failed:`, error);
-      if (!res.headersSent) sendJson(res, 500, { error: "API gagal. Periksa konfigurasi Turso dan log server." });
+      if (!res.headersSent) sendJson(res, 500, { error: diagnoseApiError(error, "API gagal. Periksa konfigurasi Turso dan log server.") });
       else res.end();
     }
     return;
