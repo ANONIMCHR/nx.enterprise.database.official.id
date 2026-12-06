@@ -56,7 +56,7 @@
               <label>Nama user<input id="newUsername" required maxlength="80" placeholder="Masukkan nama user"></label>
               <label>Produk panel<select id="newProduct" required></select></label>
               <div class="two-fields"><label>Prefix<input id="newPrefix" value="NX" maxlength="8"></label><label>Custom key <span class="muted-inline">(opsional)</span><input id="customKey" placeholder="NX-XXXX-XXXX-XXXX"></label></div>
-              <label>Durasi<select id="newDuration"><option value="1">1 Hari</option><option value="3">3 Hari</option><option value="7" selected>7 Hari</option><option value="30">30 Hari</option><option value="custom">Custom Hari</option><option value="lifetime">LIFETIME</option></select></label>
+              <div class="two-fields"><label>Durasi<select id="newDuration"><option value="1">1 Hari</option><option value="3">3 Hari</option><option value="7" selected>7 Hari</option><option value="30">30 Hari</option><option value="custom">Custom Hari</option><option value="lifetime">LIFETIME</option></select></label><label>Limit device <span class="muted-inline">(1–5)</span><select id="newDeviceLimit"><option value="1" selected>1 Device</option><option value="2">2 Device</option><option value="3">3 Device</option><option value="4">4 Device</option><option value="5">5 Device</option></select></label></div>
               <label id="customDaysWrap" class="hidden">Jumlah hari<input id="customDays" type="number" min="1" max="3650" value="14"></label>
               <button class="btn-beam primary-button" type="submit">＋ Generate license</button>
             </form>
@@ -75,38 +75,36 @@
       <section id="devicesPage" class="page-view hidden">
         <div class="page-intro">
           <div>
-            <p class="eyebrow">SECURITY / DEVICES</p>
+            <p class="eyebrow">LICENSE / DEVICES</p>
             <h1>Device manager<span class="white-dot">.</span></h1>
-            <p class="muted-copy" id="devicePageSubtitle">Pantau nama device, waktu login, dan kelola batas perangkat setiap akun.</p>
+            <p class="muted-copy" id="devicePageSubtitle">Pantau nama device, waktu login, ban/hapus device, dan atur limit device (1–5) setiap license key.</p>
           </div>
           <button id="refreshDevicesButton" class="outline-button">↻ Refresh</button>
         </div>
         <div class="stats-grid">
-          <article class="stat-card"><span id="deviceStat1Label">Total accounts</span><strong id="deviceStatAccounts">0</strong><small id="deviceStat1Sub">Registered staff</small></article>
+          <article class="stat-card"><span>Total licenses</span><strong id="deviceStatLicenses">0</strong><small>Registered keys</small></article>
           <article class="stat-card"><span>Total devices</span><strong id="deviceStatTotal">0</strong><small>Logged in devices</small></article>
           <article class="stat-card"><span>Active devices</span><strong id="deviceStatActive">0</strong><small>Allowed access</small></article>
           <article class="stat-card"><span>Banned devices</span><strong id="deviceStatBanned">0</strong><small>Blocked access</small></article>
         </div>
-        <section class="panel-card device-filter-bar admin-only" id="deviceToolbar">
+        <section class="panel-card device-filter-bar" id="deviceToolbar">
           <div class="toolbar device-toolbar">
-            <input id="deviceSearchInput" class="search-input" placeholder="Cari username atau nama device...">
-            <select id="deviceRoleFilter">
-              <option value="ALL">Semua role</option>
-              <option value="super_owner">SUPER OWNER</option>
-              <option value="owner">OWNER</option>
-              <option value="reseller">RESELLER</option>
+            <input id="deviceSearchInput" class="search-input" placeholder="Cari nama user, license key, atau nama device...">
+            <select id="deviceProductFilter">
+              <option value="ALL">Semua produk</option>
             </select>
             <select id="deviceStatusFilter">
               <option value="ALL">Semua status</option>
-              <option value="ACTIVE">ACTIVE</option>
-              <option value="BANNED">BANNED</option>
+              <option value="HAS_DEVICES">Ada device</option>
+              <option value="ACTIVE">Device ACTIVE</option>
+              <option value="BANNED">Device BANNED</option>
             </select>
           </div>
         </section>
         <div id="deviceAccountsList" class="device-accounts-list"></div>
       </section>
 
-      <section id="staffPage" class="page-view hidden"><div class="page-intro"><div><p class="eyebrow">ACCESS CONTROL</p><h1>Staff management<span class="white-dot">.</span></h1><p class="muted-copy">Atur akun dan tingkat akses staff.</p></div></div><div class="content-grid"><section class="panel-card"><div class="section-heading"><div><p class="eyebrow">NEW ACCOUNT</p><h3>Tambah staff</h3></div></div><form id="staffForm" class="generator-form"><label>Username<input id="staffUsername" required minlength="3" maxlength="32"></label><label>Password<input id="staffPassword" type="password" required placeholder="Wajib diisi"></label><label>Role<select id="staffRoleSelect"></select></label><label>Limit device <span class="muted-inline">(1–5 device)</span><select id="staffDeviceLimit"><option value="1">1 Device</option><option value="2" selected>2 Device</option><option value="3">3 Device</option><option value="4">4 Device</option><option value="5">5 Device</option></select></label><button class="btn-beam primary-button">＋ Tambah staff</button></form></section><section class="panel-card table-card"><div class="section-heading"><div><p class="eyebrow">TEAM</p><h3>Registered staff</h3></div></div><div class="table-wrap"><table><thead><tr><th>Username</th><th>Role</th><th>Devices</th><th>Action</th></tr></thead><tbody id="staffTable"></tbody></table></div></section></div></section>
+      <section id="staffPage" class="page-view hidden"><div class="page-intro"><div><p class="eyebrow">ACCESS CONTROL</p><h1>Staff management<span class="white-dot">.</span></h1><p class="muted-copy">Atur akun dan tingkat akses staff.</p></div></div><div class="content-grid"><section class="panel-card"><div class="section-heading"><div><p class="eyebrow">NEW ACCOUNT</p><h3>Tambah staff</h3></div></div><form id="staffForm" class="generator-form"><label>Username<input id="staffUsername" required minlength="3" maxlength="32"></label><label>Password<input id="staffPassword" type="password" required placeholder="Wajib diisi"></label><label>Role<select id="staffRoleSelect"></select></label><button class="btn-beam primary-button">＋ Tambah staff</button></form></section><section class="panel-card table-card"><div class="section-heading"><div><p class="eyebrow">TEAM</p><h3>Registered staff</h3></div></div><div class="table-wrap"><table><thead><tr><th>Username</th><th>Role</th><th>Created</th><th>Action</th></tr></thead><tbody id="staffTable"></tbody></table></div></section></div></section>
 
       <section id="logsPage" class="page-view hidden"><div class="page-intro"><div><p class="eyebrow">SECURITY / ACTIVITY</p><h1>Audit logs<span class="white-dot">.</span></h1><p class="muted-copy">Riwayat aktivitas staff.</p></div></div><section class="panel-card table-card"><div class="table-wrap"><table><thead><tr><th>Time</th><th>Staff</th><th>Role</th><th>Action</th><th>Target</th><th>Details</th></tr></thead><tbody id="logsTable"></tbody></table></div></section></section>
     </main>
