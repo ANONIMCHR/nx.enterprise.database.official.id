@@ -106,9 +106,6 @@ const server = createServer(async (req, res) => {
     if (!process.env.TURSO_DATABASE_URL || !process.env.TURSO_AUTH_TOKEN) {
       return sendJson(res, 503, { error: "Turso belum dikonfigurasi. Atur TURSO_DATABASE_URL dan TURSO_AUTH_TOKEN di environment." });
     }
-    if (route !== "verify" && (!process.env.SESSION_SECRET || process.env.SESSION_SECRET.length < 32)) {
-      return sendJson(res, 503, { error: "SESSION_SECRET belum valid. Atur secret minimal 32 karakter di environment." });
-    }
 
     try {
       req.query = Object.fromEntries(url.searchParams.entries());
