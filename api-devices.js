@@ -1,97 +1,68 @@
-import { db, requireSession, requireRole, audit, DEFAULT_DEVICE_LIMIT } from "./db.js";
-
-function canManageDevices(session, targetStaff) {
-  if (session.role === "super_owner") return true;
-  if (session.role === "owner") {
-    return targetStaff.role === "reseller" || Number(targetStaff.id) === session.id;
-  }
-  return false;
-}
-
-function canManageLimit(session, targetStaff) {
-  if (session.role === "super_owner") return true;
-  if (session.role === "owner") return targetStaff.role === "reseller";
-  return false;
-}
+import { db, requireSession, requireRole, audit, DEFAULT_DEVICE_LIMIT, MAX_DEVICE_LIMIT } from "./db.js";
 
 export default async function handler(req, res) {
   res.setHeader("Cache-Control", "no-store");
-  const session = await requireSession(req, res);
+  const session = requireSession(req, res);
   if (!session) return;
 
   try {
     if (req.method === "GET") {
-      const isAdmin = ["super_owner", "owner"].includes(session.role);
-      const staffResult = isAdmin
-        ? await db.execute(
-            `SELECT id, username, role, device_limit
-             FROM staff
-             ORDER BY CASE role WHEN 'super_owner' THEN 0 WHEN 'owner' THEN 1 ELSE 2 END, username COLLATE NOCASE ASC`
-          )
-        : await db.execute({
-            sql: "SELECT id, username, role, device_limit FROM staff WHERE id = ?",
-            args: [session.id]
-          });
+      const licensesResult = await db.execute(
+        `SELECT id, key_code AS license_key, user_name AS username, product, expired_at, is_lifetime, is_muted, device_limit, created_at,
+         CASE WHEN is_muted=1 THEN 'MUTED' WHEN is_lifetime=0 AND (expired_at IS NULL OR julianday(expired_at)<=julianday('now')) THEN 'EXPIRED' ELSE 'ACTIVE' END AS status
+         FROM license_keys
+         ORDER BY id DESC`
+      );
+      const devicesResult = await db.execute(
+        `SELECT id, license_id, device_id, device_name, ip_address, is_banned, banned_by, banned_at, first_login_at, last_login_at
+         FROM license_devices
+         ORDER BY last_login_at DESC, id DESC`
+      );
 
-      const devicesResult = isAdmin
-        ? await db.execute(
-            `SELECT id, staff_id, device_id, device_name, ip_address, is_banned, banned_by, banned_at, first_login_at, last_login_at
-             FROM staff_devices
-             ORDER BY last_login_at DESC, id DESC`
-          )
-        : await db.execute({
-            sql: `SELECT id, staff_id, device_id, device_name, ip_address, is_banned, banned_by, banned_at, first_login_at, last_login_at
-                  FROM staff_devices
-                  WHERE staff_id = ?
-                  ORDER BY last_login_at DESC, id DESC`,
-            args: [session.id]
-          });
-
-      const devicesByStaff = new Map();
+      const devicesByLicense = new Map();
       let totalDevices = 0;
       let bannedDevices = 0;
 
       for (const row of devicesResult.rows) {
-        const staffId = Number(row.staff_id);
+        const licenseId = Number(row.license_id);
         const isBanned = Number(row.is_banned) === 1;
         totalDevices++;
         if (isBanned) bannedDevices++;
-        const list = devicesByStaff.get(staffId) || [];
+        const list = devicesByLicense.get(licenseId) || [];
         list.push({
           id: Number(row.id),
-          staff_id: staffId,
+          license_id: licenseId,
+          device_id: row.device_id,
           device_name: row.device_name,
           ip_address: row.ip_address || "",
           is_banned: isBanned,
           banned_by: row.banned_by || null,
           banned_at: row.banned_at || null,
           first_login_at: row.first_login_at,
-          last_login_at: row.last_login_at,
-          is_current: staffId === session.id && String(row.device_id) === session.deviceId
+          last_login_at: row.last_login_at
         });
-        devicesByStaff.set(staffId, list);
+        devicesByLicense.set(licenseId, list);
       }
 
-      const accounts = staffResult.rows.map(staff => {
-        const staffId = Number(staff.id);
-        const devices = devicesByStaff.get(staffId) || [];
+      const licenses = licensesResult.rows.map(lic => {
+        const licenseId = Number(lic.id);
+        const devices = devicesByLicense.get(licenseId) || [];
         return {
-          id: staffId,
-          username: staff.username,
-          role: staff.role,
-          device_limit: Number(staff.device_limit ?? DEFAULT_DEVICE_LIMIT),
+          id: licenseId,
+          username: lic.username,
+          license_key: lic.license_key,
+          product: lic.product,
+          status: lic.status,
+          device_limit: Math.max(1, Number(lic.device_limit ?? DEFAULT_DEVICE_LIMIT)),
           device_count: devices.length,
-          is_self: staffId === session.id,
-          can_manage_devices: canManageDevices(session, staff),
-          can_manage_limit: canManageLimit(session, staff),
           devices
         };
       });
 
       return res.status(200).json({
-        accounts,
+        licenses,
         summary: {
-          totalAccounts: accounts.length,
+          totalLicenses: licenses.length,
           totalDevices,
           activeDevices: totalDevices - bannedDevices,
           bannedDevices
@@ -109,9 +80,9 @@ export default async function handler(req, res) {
         if (!Number.isInteger(id)) return res.status(400).json({ error: "ID device tidak valid." });
 
         const found = await db.execute({
-          sql: `SELECT d.id, d.staff_id, d.device_id, d.device_name, d.is_banned, s.username, s.role
-                FROM staff_devices d
-                JOIN staff s ON s.id = d.staff_id
+          sql: `SELECT d.id, d.license_id, d.device_name, k.key_code, k.user_name
+                FROM license_devices d
+                JOIN license_keys k ON k.id = d.license_id
                 WHERE d.id = ?
                 LIMIT 1`,
           args: [id]
@@ -119,76 +90,50 @@ export default async function handler(req, res) {
         const device = found.rows[0];
         if (!device) return res.status(404).json({ error: "Device tidak ditemukan." });
 
-        const targetStaff = { id: Number(device.staff_id), username: device.username, role: device.role };
-        if (!canManageDevices(session, targetStaff)) {
-          return res.status(403).json({
-            error: targetStaff.role === "super_owner"
-              ? "Device Super Owner dilindungi."
-              : "Owner hanya dapat mengelola device Reseller atau device sendiri."
-          });
-        }
-        const isCurrentDevice = targetStaff.id === session.id && String(device.device_id) === session.deviceId;
-        if (action === "ban" && isCurrentDevice) {
-          return res.status(400).json({ error: "Tidak dapat membanned device yang sedang kamu gunakan." });
-        }
-
         const ban = action === "ban";
         const bannedAt = ban ? new Date().toISOString() : null;
         await db.execute({
-          sql: "UPDATE staff_devices SET is_banned = ?, banned_by = ?, banned_at = ? WHERE id = ?",
+          sql: "UPDATE license_devices SET is_banned = ?, banned_by = ?, banned_at = ? WHERE id = ?",
           args: [ban ? 1 : 0, ban ? session.username : null, bannedAt, id]
         });
-        await audit(session, ban ? "BAN_DEVICE" : "UNBAN_DEVICE", targetStaff.username, device.device_name);
+        await audit(session, ban ? "BAN_DEVICE" : "UNBAN_DEVICE", device.key_code, `${device.user_name} · ${device.device_name}`);
         return res.status(200).json({ success: true });
       }
 
       if (action === "set_limit" || action === "add_limit") {
-        const staffId = Number(body.staffId);
-        if (!Number.isInteger(staffId)) return res.status(400).json({ error: "ID akun tidak valid." });
+        const licenseId = Number(body.licenseId);
+        if (!Number.isInteger(licenseId)) return res.status(400).json({ error: "ID license tidak valid." });
 
         const found = await db.execute({
-          sql: "SELECT id, username, role, device_limit FROM staff WHERE id = ? LIMIT 1",
-          args: [staffId]
+          sql: "SELECT id, key_code, user_name, device_limit FROM license_keys WHERE id = ? LIMIT 1",
+          args: [licenseId]
         });
         const target = found.rows[0];
-        if (!target) return res.status(404).json({ error: "Akun tidak ditemukan." });
-
-        if (!canManageLimit(session, target)) {
-          return res.status(403).json({
-            error: target.role === "super_owner"
-              ? "Limit akun Super Owner hanya dapat diubah oleh Super Owner."
-              : "Owner hanya dapat mengubah limit device akun Reseller."
-          });
-        }
+        if (!target) return res.status(404).json({ error: "License tidak ditemukan." });
 
         let nextLimit;
         if (action === "add_limit") {
-          const currentLimit = Number(target.device_limit ?? DEFAULT_DEVICE_LIMIT);
-          if (currentLimit === 0) {
-            return res.status(400).json({ error: "Akun ini sudah memiliki limit Unlimited." });
-          }
+          const currentLimit = Math.max(1, Number(target.device_limit ?? DEFAULT_DEVICE_LIMIT));
           const delta = Number(body.delta ?? 1);
-          if (!Number.isInteger(delta) || delta === 0 || delta < -100 || delta > 100) {
+          if (!Number.isInteger(delta) || delta === 0 || delta < -MAX_DEVICE_LIMIT || delta > MAX_DEVICE_LIMIT) {
             return res.status(400).json({ error: "Perubahan limit tidak valid." });
           }
-          nextLimit = Math.max(1, Math.min(100, currentLimit + delta));
+          if (delta > 0 && currentLimit >= MAX_DEVICE_LIMIT) {
+            return res.status(400).json({ error: `Limit device maksimal adalah ${MAX_DEVICE_LIMIT} device.` });
+          }
+          nextLimit = Math.max(1, Math.min(MAX_DEVICE_LIMIT, currentLimit + delta));
         } else {
-          nextLimit = body.unlimited === true ? 0 : Number(body.limit);
-          if (!Number.isInteger(nextLimit) || nextLimit < 0 || nextLimit > 100) {
-            return res.status(400).json({ error: "Limit device harus berupa angka 1–100 atau Unlimited." });
+          nextLimit = Number(body.limit);
+          if (!Number.isInteger(nextLimit) || nextLimit < 1 || nextLimit > MAX_DEVICE_LIMIT) {
+            return res.status(400).json({ error: `Limit device harus antara 1 sampai ${MAX_DEVICE_LIMIT} device.` });
           }
         }
 
         await db.execute({
-          sql: "UPDATE staff SET device_limit = ? WHERE id = ?",
-          args: [nextLimit, staffId]
+          sql: "UPDATE license_keys SET device_limit = ? WHERE id = ?",
+          args: [nextLimit, licenseId]
         });
-        await audit(
-          session,
-          "SET_DEVICE_LIMIT",
-          target.username,
-          nextLimit === 0 ? "UNLIMITED" : `${nextLimit} device`
-        );
+        await audit(session, "SET_DEVICE_LIMIT", target.key_code, `${target.user_name} · ${nextLimit} device`);
         return res.status(200).json({ success: true, device_limit: nextLimit });
       }
 
@@ -201,9 +146,9 @@ export default async function handler(req, res) {
       if (!Number.isInteger(id)) return res.status(400).json({ error: "ID device tidak valid." });
 
       const found = await db.execute({
-        sql: `SELECT d.id, d.staff_id, d.device_id, d.device_name, s.username, s.role
-              FROM staff_devices d
-              JOIN staff s ON s.id = d.staff_id
+        sql: `SELECT d.id, d.device_name, k.key_code, k.user_name
+              FROM license_devices d
+              JOIN license_keys k ON k.id = d.license_id
               WHERE d.id = ?
               LIMIT 1`,
         args: [id]
@@ -211,20 +156,8 @@ export default async function handler(req, res) {
       const device = found.rows[0];
       if (!device) return res.status(404).json({ error: "Device tidak ditemukan." });
 
-      const targetStaff = { id: Number(device.staff_id), username: device.username, role: device.role };
-      if (!canManageDevices(session, targetStaff)) {
-        return res.status(403).json({
-          error: targetStaff.role === "super_owner"
-            ? "Device Super Owner dilindungi."
-            : "Owner hanya dapat menghapus device Reseller atau device sendiri."
-        });
-      }
-      if (targetStaff.id === session.id && String(device.device_id) === session.deviceId) {
-        return res.status(400).json({ error: "Tidak dapat menghapus device yang sedang kamu gunakan." });
-      }
-
-      await db.execute({ sql: "DELETE FROM staff_devices WHERE id = ?", args: [id] });
-      await audit(session, "DELETE_DEVICE", targetStaff.username, device.device_name);
+      await db.execute({ sql: "DELETE FROM license_devices WHERE id = ?", args: [id] });
+      await audit(session, "DELETE_DEVICE", device.key_code, `${device.user_name} · ${device.device_name}`);
       return res.status(200).json({ success: true });
     }
 
