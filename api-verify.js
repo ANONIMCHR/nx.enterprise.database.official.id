@@ -15,6 +15,8 @@ export default async function handler(req, res) {
 
   const rawDeviceId = src.device_id || src.deviceId || src.hwid || req.headers["x-device-id"] || "";
   const rawDeviceName = src.device_name || src.deviceName || src.device || req.headers["x-device-name"] || "";
+  const androidVersion = String(src.android_version || src.androidVersion || "").trim().slice(0, 40) || null;
+  const appVersion = String(src.app_version || src.appVersion || "").trim().slice(0, 40) || null;
   let deviceId = String(rawDeviceId).replace(/[\u0000-\u001F\u007F]/g, "").trim().slice(0, 128);
   const deviceName = parseDeviceName(req.headers["user-agent"], String(rawDeviceName));
   if (!deviceId && String(rawDeviceName).trim()) {
@@ -51,13 +53,13 @@ export default async function handler(req, res) {
       const ipAddress = getClientIp(req);
       const nowIso = new Date().toISOString();
       const existingResult = await db.execute({
-        sql: "SELECT id, is_banned FROM license_devices WHERE license_id = ? AND device_id = ? LIMIT 1",
+        sql: "SELECT id, is_banned, is_muted FROM license_devices WHERE license_id = ? AND device_id = ? LIMIT 1",
         args: [licenseId, deviceId]
       });
       const existing = existingResult.rows[0];
 
       if (existing) {
-        if (Number(existing.is_banned) === 1) {
+        if (Number(existing.is_banned) === 1 || Number(existing.is_muted) === 1) {
           return res.status(200).json({
             valid: false,
             status: "DEVICE_BANNED",
@@ -70,8 +72,12 @@ export default async function handler(req, res) {
         }
         await db.batch([
           {
-            sql: "UPDATE license_devices SET device_name = ?, ip_address = ?, last_login_at = ? WHERE id = ?",
-            args: [deviceName, ipAddress, nowIso, Number(existing.id)]
+            sql: "UPDATE license_devices SET key_code = ?, user_name = ?, device_name = ?, android_version = COALESCE(?, android_version), app_version = COALESCE(?, app_version), ip_address = ?, last_login_at = ? WHERE id = ?",
+            args: [row.license_key, row.user_name, deviceName, androidVersion, appVersion, ipAddress, nowIso, Number(existing.id)]
+          },
+          {
+            sql: "UPDATE license_keys SET last_device_id = ?, last_device_name = ?, last_login_at = ? WHERE id = ?",
+            args: [deviceId, deviceName, nowIso, licenseId]
           },
           { sql: "UPDATE system_state SET revision = revision + 1, updated_at = CURRENT_TIMESTAMP WHERE id = 1", args: [] }
         ], "write");
@@ -89,8 +95,12 @@ export default async function handler(req, res) {
         }
         await db.batch([
           {
-            sql: "INSERT INTO license_devices(license_id, device_id, device_name, ip_address, first_login_at, last_login_at) VALUES(?,?,?,?,?,?)",
-            args: [licenseId, deviceId, deviceName, ipAddress, nowIso, nowIso]
+            sql: "INSERT INTO license_devices(license_id, key_code, user_name, device_id, device_name, android_version, app_version, ip_address, first_login_at, last_login_at) VALUES(?,?,?,?,?,?,?,?,?,?)",
+            args: [licenseId, row.license_key, row.user_name, deviceId, deviceName, androidVersion, appVersion, ipAddress, nowIso, nowIso]
+          },
+          {
+            sql: "UPDATE license_keys SET last_device_id = ?, last_device_name = ?, last_login_at = ? WHERE id = ?",
+            args: [deviceId, deviceName, nowIso, licenseId]
           },
           { sql: "UPDATE system_state SET revision = revision + 1, updated_at = CURRENT_TIMESTAMP WHERE id = 1", args: [] }
         ], "write");
