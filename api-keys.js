@@ -1,4 +1,4 @@
-import { db, requireSession, requireRole } from "./db.js";
+import { db, requireSession, requireRole, DEFAULT_DEVICE_LIMIT, MAX_DEVICE_LIMIT } from "./db.js";
 import { CONFIG } from "./public/config.js";
 import crypto from "node:crypto";
 
@@ -9,10 +9,13 @@ const revision = { sql: "UPDATE system_state SET revision=revision+1,updated_at=
 
 export default async function handler(req, res) {
   res.setHeader("Cache-Control", "no-store");
-  const session = await requireSession(req, res); if (!session) return;
+  const session = requireSession(req, res); if (!session) return;
   try {
     if (req.method === "GET") {
-      const r = await db.execute("SELECT *,key_code AS license_key,user_name AS username,CASE WHEN is_muted=1 THEN 'MUTED' WHEN is_lifetime=0 AND (expired_at IS NULL OR julianday(expired_at)<=julianday('now')) THEN 'EXPIRED' ELSE 'ACTIVE' END AS status FROM license_keys ORDER BY id DESC");
+      const r = await db.execute(`SELECT k.*, k.key_code AS license_key, k.user_name AS username,
+        (SELECT COUNT(*) FROM license_devices d WHERE d.license_id = k.id) AS device_count,
+        CASE WHEN k.is_muted=1 THEN 'MUTED' WHEN k.is_lifetime=0 AND (k.expired_at IS NULL OR julianday(k.expired_at)<=julianday('now')) THEN 'EXPIRED' ELSE 'ACTIVE' END AS status
+        FROM license_keys k ORDER BY k.id DESC`);
       return res.status(200).json({ data: r.rows });
     }
     const body = req.body || {};
@@ -24,15 +27,21 @@ export default async function handler(req, res) {
       const prefix = String(body.prefix || "NX").toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 8) || "NX";
       const lifetime = body.duration === "lifetime";
       const days = Number(body.days || body.duration);
+      const deviceLimit = body.deviceLimit === undefined || body.deviceLimit === "" || body.deviceLimit === null
+        ? DEFAULT_DEVICE_LIMIT
+        : Number(body.deviceLimit);
       if (!username) return res.status(400).json({ error: "Nama user wajib diisi." });
       if (!product) return res.status(400).json({ error: "Produk tidak valid. Pilih produk dari daftar." });
       if (!lifetime && (!Number.isInteger(days) || days < 1 || days > 3650)) return res.status(400).json({ error: "Durasi harus antara 1 dan 3650 hari." });
+      if (!Number.isInteger(deviceLimit) || deviceLimit < 1 || deviceLimit > MAX_DEVICE_LIMIT) {
+        return res.status(400).json({ error: `Limit device harus antara 1 sampai ${MAX_DEVICE_LIMIT} device.` });
+      }
       const key = body.customKey ? String(body.customKey).trim().toUpperCase() : makeKey(prefix);
       if (!/^[A-Z0-9]{2,8}(?:-[A-Z0-9]{4}){3}$/.test(key)) return res.status(400).json({ error: "Format custom key harus PREFIX-XXXX-XXXX-XXXX." });
       const expiry = lifetime ? null : new Date(Date.now() + days * 86400000).toISOString();
       await db.batch([
-        { sql: "INSERT INTO license_keys(key_code,user_name,product,expired_at,is_lifetime,is_muted,created_by) VALUES(?,?,?,?,?,0,?)", args: [key, username, product, expiry, lifetime ? 1 : 0, session.username] },
-        log(session, "CREATE_KEY", `${key} · ${product} · ${username}`), revision
+        { sql: "INSERT INTO license_keys(key_code,user_name,product,expired_at,is_lifetime,is_muted,device_limit,created_by) VALUES(?,?,?,?,?,0,?,?)", args: [key, username, product, expiry, lifetime ? 1 : 0, deviceLimit, session.username] },
+        log(session, "CREATE_KEY", `${key} · ${product} · ${username} · max ${deviceLimit} device`), revision
       ], "write");
       return res.status(201).json({ success: true, key });
     }
@@ -78,7 +87,12 @@ export default async function handler(req, res) {
       const id = Number(req.query?.id || body.id); if (!Number.isInteger(id)) return res.status(400).json({ error: "ID tidak valid." });
       const r = await db.execute({ sql: "SELECT key_code FROM license_keys WHERE id=?", args: [id] });
       if (!r.rows[0]) return res.status(404).json({ error: "License tidak ditemukan." });
-      await db.batch([{ sql: "DELETE FROM license_keys WHERE id=?", args: [id] }, log(session, "DELETE_KEY", r.rows[0].key_code), revision], "write");
+      await db.batch([
+        { sql: "DELETE FROM license_devices WHERE license_id=?", args: [id] },
+        { sql: "DELETE FROM license_keys WHERE id=?", args: [id] },
+        log(session, "DELETE_KEY", r.rows[0].key_code),
+        revision
+      ], "write");
       return res.status(200).json({ success: true });
     }
     return res.status(405).json({ error: "Method not allowed" });
