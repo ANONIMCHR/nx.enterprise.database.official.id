@@ -18,8 +18,8 @@ export const MAX_DEVICE_LIMIT = 5;
 export const ready = (async () => {
   await db.batch([
     { sql: `CREATE TABLE IF NOT EXISTS staff (id INTEGER PRIMARY KEY AUTOINCREMENT, username TEXT NOT NULL UNIQUE COLLATE NOCASE, password TEXT NOT NULL, role TEXT NOT NULL CHECK(role IN ('super_owner','owner','reseller')))` },
-    { sql: `CREATE TABLE IF NOT EXISTS license_keys (id INTEGER PRIMARY KEY AUTOINCREMENT, key_code TEXT NOT NULL UNIQUE, user_name TEXT NOT NULL, product TEXT NOT NULL, expired_at TEXT, is_lifetime INTEGER DEFAULT 0, is_muted INTEGER DEFAULT 0, muted_by TEXT, muted_by_role TEXT, device_limit INTEGER NOT NULL DEFAULT ${DEFAULT_DEVICE_LIMIT}, created_by TEXT, created_at TEXT DEFAULT CURRENT_TIMESTAMP)` },
-    { sql: `CREATE TABLE IF NOT EXISTS license_devices (id INTEGER PRIMARY KEY AUTOINCREMENT, license_id INTEGER NOT NULL, device_id TEXT NOT NULL, device_name TEXT NOT NULL, ip_address TEXT, is_banned INTEGER NOT NULL DEFAULT 0, banned_by TEXT, banned_at TEXT, first_login_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, last_login_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, UNIQUE(license_id, device_id), FOREIGN KEY (license_id) REFERENCES license_keys(id) ON DELETE CASCADE)` },
+    { sql: `CREATE TABLE IF NOT EXISTS license_keys (id INTEGER PRIMARY KEY AUTOINCREMENT, key_code TEXT NOT NULL UNIQUE, user_name TEXT NOT NULL, product TEXT NOT NULL, expired_at TEXT, is_lifetime INTEGER DEFAULT 0, is_muted INTEGER DEFAULT 0, muted_by TEXT, muted_by_role TEXT, device_limit INTEGER NOT NULL DEFAULT ${DEFAULT_DEVICE_LIMIT}, last_device_id TEXT, last_device_name TEXT, last_login_at TEXT, created_by TEXT, created_at TEXT DEFAULT CURRENT_TIMESTAMP)` },
+    { sql: `CREATE TABLE IF NOT EXISTS license_devices (id INTEGER PRIMARY KEY AUTOINCREMENT, license_id INTEGER NOT NULL, key_code TEXT NOT NULL DEFAULT '', user_name TEXT NOT NULL DEFAULT '', device_id TEXT NOT NULL, device_name TEXT NOT NULL, android_version TEXT, app_version TEXT, ip_address TEXT, is_muted INTEGER NOT NULL DEFAULT 0, is_banned INTEGER NOT NULL DEFAULT 0, banned_by TEXT, banned_at TEXT, first_login_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, last_login_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, UNIQUE(license_id, device_id), FOREIGN KEY (license_id) REFERENCES license_keys(id) ON DELETE CASCADE)` },
     { sql: `CREATE TABLE IF NOT EXISTS activity_logs (id INTEGER PRIMARY KEY AUTOINCREMENT, staff_id INTEGER, staff_username TEXT NOT NULL, staff_role TEXT NOT NULL, action TEXT NOT NULL, target TEXT, details TEXT, created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)` },
     { sql: `CREATE TABLE IF NOT EXISTS system_state (id INTEGER PRIMARY KEY CHECK(id=1), revision INTEGER NOT NULL DEFAULT 0, updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)` },
     { sql: `INSERT OR IGNORE INTO system_state(id,revision) VALUES(1,0)` },
@@ -31,8 +31,35 @@ export const ready = (async () => {
 
   const keyColumns = await db.execute("PRAGMA table_info(license_keys)");
   const keyColumnNames = new Set(keyColumns.rows.map(column => column.name));
-  if (!keyColumnNames.has("device_limit")) {
-    await db.execute(`ALTER TABLE license_keys ADD COLUMN device_limit INTEGER NOT NULL DEFAULT ${DEFAULT_DEVICE_LIMIT}`);
+  const missingKeyCols = [
+    ["device_limit", `INTEGER NOT NULL DEFAULT ${DEFAULT_DEVICE_LIMIT}`],
+    ["last_device_id", "TEXT"],
+    ["last_device_name", "TEXT"],
+    ["last_login_at", "TEXT"]
+  ];
+  for (const [col, def] of missingKeyCols) {
+    if (!keyColumnNames.has(col)) {
+      await db.execute(`ALTER TABLE license_keys ADD COLUMN ${col} ${def}`);
+    }
+  }
+
+  const devColumns = await db.execute("PRAGMA table_info(license_devices)");
+  const devColumnNames = new Set(devColumns.rows.map(column => column.name));
+  const missingDevCols = [
+    ["key_code", "TEXT NOT NULL DEFAULT ''"],
+    ["user_name", "TEXT NOT NULL DEFAULT ''"],
+    ["android_version", "TEXT"],
+    ["app_version", "TEXT"],
+    ["ip_address", "TEXT"],
+    ["is_muted", "INTEGER NOT NULL DEFAULT 0"],
+    ["is_banned", "INTEGER NOT NULL DEFAULT 0"],
+    ["banned_by", "TEXT"],
+    ["banned_at", "TEXT"]
+  ];
+  for (const [col, def] of missingDevCols) {
+    if (!devColumnNames.has(col)) {
+      await db.execute(`ALTER TABLE license_devices ADD COLUMN ${col} ${def}`);
+    }
   }
 
   const logColumns = await db.execute("PRAGMA table_info(activity_logs)");
