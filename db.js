@@ -13,6 +13,7 @@ export const db = createClient({
 });
 
 export const DEFAULT_DEVICE_LIMIT = 2;
+export const MAX_DEVICE_LIMIT = 5;
 
 export const ready = (async () => {
   await db.batch([
@@ -210,4 +211,3 @@ export async function bootstrapOwner() {
   await db.execute({ sql: "INSERT INTO staff(username,password,role) VALUES(?,?, 'super_owner')", args: [username, hash] });
 }
 export { bcrypt };
-
