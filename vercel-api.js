@@ -9,6 +9,17 @@ const routes = {
   verify: () => import("./api-verify.js")
 };
 
+function diagnoseApiError(error) {
+  const msg = String(error?.message || "");
+  if (/401|unauthorized|jwt|token/i.test(msg)) {
+    return "Token Turso (TURSO_AUTH_TOKEN) tidak valid atau kadaluarsa. Perbarui di Vercel Environment Variables lalu redeploy.";
+  }
+  if (/ERR_MODULE_NOT_FOUND|Cannot find module|does not provide an export/i.test(msg)) {
+    return "File API di deployment belum sinkron/lengkap. Pastikan semua file terbaru sudah di-push ke GitHub.";
+  }
+  return "API gagal. Periksa konfigurasi Turso dan log Function.";
+}
+
 export async function dispatchVercelApi(route, req, res) {
   const loadHandler = Object.hasOwn(routes, route) ? routes[route] : null;
   if (!loadHandler) return res.status(404).json({ error: "API tidak ditemukan." });
@@ -30,7 +41,7 @@ export async function dispatchVercelApi(route, req, res) {
   } catch (error) {
     console.error(`Vercel API ${route} failed:`, error);
     if (!res.headersSent) {
-      return res.status(500).json({ error: "API gagal. Periksa konfigurasi Turso dan log Function." });
+      return res.status(500).json({ error: diagnoseApiError(error) });
     }
     return res.end();
   }
