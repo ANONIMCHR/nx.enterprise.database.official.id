@@ -6,6 +6,8 @@ const state = {
   licenses: [],
   deviceLicenses: [],
   deviceSummary: null,
+  licensePage: 1,
+  devicePage: 1,
   revision: -1,
   activeView: "overview",
   syncBusy: false,
@@ -18,7 +20,35 @@ const escapeHTML = (value = "") => String(value).replace(/[&<>"']/g, c => ({"&":
 const isAdmin = () => ["super_owner", "owner"].includes(state.staff?.role);
 const formatDate = value => value ? new Date(value).toLocaleString("id-ID", { dateStyle: "medium", timeStyle: "short" }) : "—";
 const MAX_DEVICE_LIMIT = 5;
+const LICENSE_PAGE_SIZE = 10;
+const DEVICE_PAGE_SIZE = 6;
 const formatLimitLabel = (count, limit) => `${count} / ${limit} DEVICES`;
+
+function renderPagination(container, currentPage, totalPages, type) {
+  if (!container) return;
+  if (totalPages <= 0) { container.innerHTML = ""; return; }
+  const pages = [];
+  if (totalPages <= 7) {
+    for (let i = 1; i <= totalPages; i++) pages.push(i);
+  } else {
+    pages.push(1);
+    const start = Math.max(2, currentPage - 1);
+    const end = Math.min(totalPages - 1, currentPage + 1);
+    if (start > 2) pages.push("...");
+    for (let i = start; i <= end; i++) pages.push(i);
+    if (end < totalPages - 1) pages.push("...");
+    pages.push(totalPages);
+  }
+  const buttons = [
+    `<button type="button" class="page-tab page-nav" data-page-type="${type}" data-page="${currentPage - 1}" ${currentPage <= 1 ? "disabled" : ""} aria-label="Sebelumnya">‹</button>`,
+    ...pages.map(p => p === "..."
+      ? `<span class="page-ellipsis">…</span>`
+      : `<button type="button" class="page-tab${p === currentPage ? " active" : ""}" data-page-type="${type}" data-page="${p}">Tab ${p}</button>`
+    ),
+    `<button type="button" class="page-tab page-nav" data-page-type="${type}" data-page="${currentPage + 1}" ${currentPage >= totalPages ? "disabled" : ""} aria-label="Berikutnya">›</button>`
+  ];
+  container.innerHTML = buttons.join("");
+}
 
 async function api(url, options = {}) {
   const response = await fetch(url, { credentials: "same-origin", cache: "no-store", ...options, headers: { "Content-Type": "application/json", ...(options.headers || {}) } });
@@ -106,8 +136,16 @@ function filteredLicenses() {
 }
 function statusHTML(status) { return `<span class="status-pill status-${status.toLowerCase()}">${status}</span>`; }
 function renderLicenses() {
-  const rows = filteredLicenses(); $("#rowCount").textContent = `${rows.length} records`;
-  $("#licenseTable").innerHTML = rows.length ? rows.map(item => {
+  const rows = filteredLicenses();
+  const totalPages = Math.max(1, Math.ceil(rows.length / LICENSE_PAGE_SIZE));
+  state.licensePage = Math.min(Math.max(1, state.licensePage), totalPages);
+  const start = (state.licensePage - 1) * LICENSE_PAGE_SIZE;
+  const pageRows = rows.slice(start, start + LICENSE_PAGE_SIZE);
+  $("#rowCount").textContent = rows.length
+    ? `Menampilkan ${start + 1}–${start + pageRows.length} dari ${rows.length} records (Tab ${state.licensePage}/${totalPages})`
+    : "0 records";
+  renderPagination($("#licensePagination"), state.licensePage, rows.length ? totalPages : 0, "licenses");
+  $("#licenseTable").innerHTML = pageRows.length ? pageRows.map(item => {
     const status = licenseStatus(item);
     const toggle = status === "MUTED" ? "unmute" : "mute";
     const locked = toggle === "unmute" && item.muted_by && state.staff.role === "reseller";
@@ -159,12 +197,21 @@ function renderDevices() {
 
   const container = $("#deviceAccountsList");
   if (!filtered.length) {
+    $("#deviceRowCount").textContent = "0 licenses";
+    renderPagination($("#devicePagination"), 1, 0, "devices");
     container.innerHTML = `<section class="panel-card"><div class="empty-cell">Tidak ada user license atau device yang cocok.</div></section>`;
     return;
   }
 
+  const totalPages = Math.max(1, Math.ceil(filtered.length / DEVICE_PAGE_SIZE));
+  state.devicePage = Math.min(Math.max(1, state.devicePage), totalPages);
+  const start = (state.devicePage - 1) * DEVICE_PAGE_SIZE;
+  const pageItems = filtered.slice(start, start + DEVICE_PAGE_SIZE);
+  $("#deviceRowCount").textContent = `Menampilkan ${start + 1}–${start + pageItems.length} dari ${filtered.length} licenses (Tab ${state.devicePage}/${totalPages})`;
+  renderPagination($("#devicePagination"), state.devicePage, totalPages, "devices");
+
   const canManage = isAdmin();
-  container.innerHTML = filtered.map(lic => {
+  container.innerHTML = pageItems.map(lic => {
     const isFull = lic.device_count >= Number(lic.device_limit);
     const limitControls = canManage
       ? `<button class="mini-button accent-mini" data-device-add-limit="${lic.id}" ${Number(lic.device_limit) >= MAX_DEVICE_LIMIT ? 'disabled title="Sudah maksimal (5 device)"' : ""}>+1 Limit</button><button class="mini-button" data-device-set-limit="${lic.id}">Atur Limit</button>`
@@ -293,12 +340,14 @@ $("#generateForm").addEventListener("submit", async event => {
   }
   catch(e) { toast(e.message, true); }
 });
-$("#searchInput").addEventListener("input", renderLicenses); $("#productFilter").addEventListener("change", renderLicenses); $("#statusFilter").addEventListener("change", renderLicenses);
+$("#searchInput").addEventListener("input", () => { state.licensePage = 1; renderLicenses(); });
+$("#productFilter").addEventListener("change", () => { state.licensePage = 1; renderLicenses(); });
+$("#statusFilter").addEventListener("change", () => { state.licensePage = 1; renderLicenses(); });
 $("#refreshButton").addEventListener("click", () => syncDashboard(true));
 $("#refreshDevicesButton").addEventListener("click", () => loadDevices());
-$("#deviceSearchInput").addEventListener("input", renderDevices);
-$("#deviceProductFilter").addEventListener("change", renderDevices);
-$("#deviceStatusFilter").addEventListener("change", renderDevices);
+$("#deviceSearchInput").addEventListener("input", () => { state.devicePage = 1; renderDevices(); });
+$("#deviceProductFilter").addEventListener("change", () => { state.devicePage = 1; renderDevices(); });
+$("#deviceStatusFilter").addEventListener("change", () => { state.devicePage = 1; renderDevices(); });
 $("#globalMuteButton").addEventListener("click", () => { const action = state.globalMuted ? "unmute" : "mute"; confirmAction(action === "mute" ? "Mute semua license?" : "Unmute semua license?", "Status semua license yang belum expired akan diperbarui.", async () => { try { await api("/api/global", { method: "POST", body: JSON.stringify({ action }) }); state.globalMuted = action === "mute"; await syncDashboard(true); toast("Status global diperbarui."); } catch(e) { toast(e.message, true); } }); });
 $("#staffForm").addEventListener("submit", async event => { event.preventDefault(); try { await api("/api/staff", { method: "POST", body: JSON.stringify({ username: $("#staffUsername").value, password: $("#staffPassword").value, role: $("#staffRoleSelect").value }) }); $("#staffForm").reset(); await loadStaff(); toast("Staff berhasil ditambahkan."); } catch(e) { toast(e.message, true); } });
 $("#modalCancel").addEventListener("click", closeModal); $("#modalConfirm").addEventListener("click", runModalAction);
@@ -331,6 +380,22 @@ $("#deviceLimitForm").addEventListener("submit", async event => {
 });
 
 document.addEventListener("click", async event => {
+  const pageBtn = event.target.closest("[data-page-type][data-page]");
+  if (pageBtn && !pageBtn.disabled) {
+    const nextPage = Number(pageBtn.dataset.page);
+    if (Number.isInteger(nextPage) && nextPage >= 1) {
+      if (pageBtn.dataset.pageType === "licenses") {
+        state.licensePage = nextPage;
+        renderLicenses();
+        $("#licensesPage")?.scrollIntoView({ behavior: "smooth", block: "start" });
+      } else if (pageBtn.dataset.pageType === "devices") {
+        state.devicePage = nextPage;
+        renderDevices();
+        $("#devicesPage")?.scrollIntoView({ behavior: "smooth", block: "start" });
+      }
+    }
+    return;
+  }
   const copy = event.target.closest("[data-copy]"); if (copy) { try { await navigator.clipboard.writeText(copy.dataset.copy); toast("License key disalin."); } catch { toast("Clipboard tidak tersedia.", true); } }
   const toggle = event.target.closest("[data-toggle]"); if (toggle) { try { await api("/api/keys", { method: "PATCH", body: JSON.stringify({ id: Number(toggle.dataset.toggle), action: toggle.dataset.action }) }); await syncDashboard(true); toast("Status license diperbarui."); } catch(e) { toast(e.message, true); } }
   const edit = event.target.closest("[data-edit]"); if (edit) { const item = state.licenses.find(row => Number(row.id) === Number(edit.dataset.edit)); if (!item) return; const username = prompt("Nama user", item.username); if (username === null) return; const product = prompt(`Produk (${CONFIG.PANEL_PRODUCTS.join(", ")})`, item.product); if (product === null) return; try { await api("/api/keys", { method: "PATCH", body: JSON.stringify({ id: item.id, action: "edit", username, product: product.trim().toUpperCase() }) }); await syncDashboard(true); toast("License diperbarui."); } catch(e) { toast(e.message, true); } }
