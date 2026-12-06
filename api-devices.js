@@ -14,7 +14,7 @@ export default async function handler(req, res) {
          ORDER BY id DESC`
       );
       const devicesResult = await db.execute(
-        `SELECT id, license_id, device_id, device_name, ip_address, is_banned, banned_by, banned_at, first_login_at, last_login_at
+        `SELECT id, license_id, device_id, device_name, android_version, app_version, ip_address, is_muted, is_banned, banned_by, banned_at, first_login_at, last_login_at
          FROM license_devices
          ORDER BY last_login_at DESC, id DESC`
       );
@@ -25,7 +25,7 @@ export default async function handler(req, res) {
 
       for (const row of devicesResult.rows) {
         const licenseId = Number(row.license_id);
-        const isBanned = Number(row.is_banned) === 1;
+        const isBanned = Number(row.is_banned) === 1 || Number(row.is_muted) === 1;
         totalDevices++;
         if (isBanned) bannedDevices++;
         const list = devicesByLicense.get(licenseId) || [];
@@ -34,6 +34,8 @@ export default async function handler(req, res) {
           license_id: licenseId,
           device_id: row.device_id,
           device_name: row.device_name,
+          android_version: row.android_version || "",
+          app_version: row.app_version || "",
           ip_address: row.ip_address || "",
           is_banned: isBanned,
           banned_by: row.banned_by || null,
@@ -93,8 +95,8 @@ export default async function handler(req, res) {
         const ban = action === "ban";
         const bannedAt = ban ? new Date().toISOString() : null;
         await db.execute({
-          sql: "UPDATE license_devices SET is_banned = ?, banned_by = ?, banned_at = ? WHERE id = ?",
-          args: [ban ? 1 : 0, ban ? session.username : null, bannedAt, id]
+          sql: "UPDATE license_devices SET is_banned = ?, is_muted = ?, banned_by = ?, banned_at = ? WHERE id = ?",
+          args: [ban ? 1 : 0, ban ? 1 : 0, ban ? session.username : null, bannedAt, id]
         });
         await audit(session, ban ? "BAN_DEVICE" : "UNBAN_DEVICE", device.key_code, `${device.user_name} · ${device.device_name}`);
         return res.status(200).json({ success: true });
@@ -167,3 +169,4 @@ export default async function handler(req, res) {
     return res.status(500).json({ error: "Operasi device gagal." });
   }
 }
+
