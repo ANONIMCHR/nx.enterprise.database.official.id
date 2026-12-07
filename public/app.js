@@ -8,11 +8,8 @@ const state = {
   deviceLicenses: [],
   deviceSummary: null,
   licensePage: 1,
-  licensePageSize: 10,
   devicePage: 1,
-  devicePageSize: 6,
   staffPage: 1,
-  staffPageSize: 5,
   revision: -1,
   activeView: "overview",
   syncBusy: false,
@@ -25,6 +22,9 @@ const escapeHTML = (value = "") => String(value).replace(/[&<>"']/g, c => ({"&":
 const isAdmin = () => ["super_owner", "owner"].includes(state.staff?.role);
 const formatDate = value => value ? new Date(value).toLocaleString("id-ID", { dateStyle: "medium", timeStyle: "short" }) : "—";
 const MAX_DEVICE_LIMIT = 5;
+const LICENSE_PAGE_SIZE = 15;
+const DEVICE_PAGE_SIZE = 10;
+const STAFF_PAGE_SIZE = 5;
 const formatLimitLabel = (count, limit) => `${count} / ${limit} DEVICES`;
 
 function renderPagination(container, currentPage, totalPages, type) {
@@ -32,7 +32,7 @@ function renderPagination(container, currentPage, totalPages, type) {
   const safeTotal = Math.max(1, Number(totalPages) || 1);
   const safeCurrent = Math.min(Math.max(1, Number(currentPage) || 1), safeTotal);
   const pages = [];
-  if (safeTotal <= 7) {
+  if (safeTotal <= 10) {
     for (let i = 1; i <= safeTotal; i++) pages.push(i);
   } else {
     pages.push(1);
@@ -147,14 +147,14 @@ function filteredLicenses() {
 function statusHTML(status) { return `<span class="status-pill status-${status.toLowerCase()}">${status}</span>`; }
 function renderLicenses() {
   const rows = filteredLicenses();
-  const pageSize = Math.max(1, Number(state.licensePageSize) || 10);
-  const totalPages = Math.max(1, Math.ceil(rows.length / pageSize));
+  const totalPages = Math.max(1, Math.ceil(rows.length / LICENSE_PAGE_SIZE));
   state.licensePage = Math.min(Math.max(1, state.licensePage), totalPages);
-  const start = (state.licensePage - 1) * pageSize;
-  const pageRows = rows.slice(start, start + pageSize);
+  const start = (state.licensePage - 1) * LICENSE_PAGE_SIZE;
+  const pageRows = rows.slice(start, start + LICENSE_PAGE_SIZE);
   $("#rowCount").textContent = rows.length
-    ? `Menampilkan ${start + 1}–${start + pageRows.length} dari ${rows.length} records (Tab ${state.licensePage}/${totalPages})`
-    : "0 records (Tab 1/1)";
+    ? `Menampilkan ${start + 1}–${start + pageRows.length} dari ${rows.length} records`
+    : "0 records";
+  if ($("#licenseTabInfo")) $("#licenseTabInfo").textContent = `Tab ${state.licensePage} / ${totalPages} · ${LICENSE_PAGE_SIZE} / tab`;
   renderPaginationGroup("licenses", state.licensePage, totalPages);
   $("#licenseTable").innerHTML = pageRows.length ? pageRows.map(item => {
     const status = licenseStatus(item);
@@ -209,21 +209,19 @@ function renderDevices() {
   const container = $("#deviceAccountsList");
   if (!filtered.length) {
     state.devicePage = 1;
-    $("#deviceRowCount").textContent = "0 licenses (Tab 1/1)";
-    if ($("#deviceRowCountTop")) $("#deviceRowCountTop").textContent = "0 licenses (Tab 1/1)";
+    $("#deviceRowCount").textContent = "0 licenses";
+    if ($("#deviceTabInfo")) $("#deviceTabInfo").textContent = `Tab 1 / 1 · ${DEVICE_PAGE_SIZE} / tab`;
     renderPaginationGroup("devices", 1, 1);
     container.innerHTML = `<section class="panel-card"><div class="empty-cell">Tidak ada user license atau device yang cocok.</div></section>`;
     return;
   }
 
-  const pageSize = Math.max(1, Number(state.devicePageSize) || 6);
-  const totalPages = Math.max(1, Math.ceil(filtered.length / pageSize));
+  const totalPages = Math.max(1, Math.ceil(filtered.length / DEVICE_PAGE_SIZE));
   state.devicePage = Math.min(Math.max(1, state.devicePage), totalPages);
-  const start = (state.devicePage - 1) * pageSize;
-  const pageItems = filtered.slice(start, start + pageSize);
-  const countLabel = `Menampilkan ${start + 1}–${start + pageItems.length} dari ${filtered.length} licenses (Tab ${state.devicePage}/${totalPages})`;
-  $("#deviceRowCount").textContent = countLabel;
-  if ($("#deviceRowCountTop")) $("#deviceRowCountTop").textContent = countLabel;
+  const start = (state.devicePage - 1) * DEVICE_PAGE_SIZE;
+  const pageItems = filtered.slice(start, start + DEVICE_PAGE_SIZE);
+  $("#deviceRowCount").textContent = `Menampilkan ${start + 1}–${start + pageItems.length} dari ${filtered.length} licenses`;
+  if ($("#deviceTabInfo")) $("#deviceTabInfo").textContent = `Tab ${state.devicePage} / ${totalPages} · ${DEVICE_PAGE_SIZE} / tab`;
   renderPaginationGroup("devices", state.devicePage, totalPages);
 
   const canManage = isAdmin();
@@ -308,16 +306,16 @@ function renderStaff() {
   const allCount = (state.staffList || []).length;
   if ($("#staffTotalBadge")) $("#staffTotalBadge").textContent = `${allCount} STAFF`;
   const rows = filteredStaff();
-  const pageSize = Math.max(1, Number(state.staffPageSize) || 5);
-  const totalPages = Math.max(1, Math.ceil(rows.length / pageSize));
+  const totalPages = Math.max(1, Math.ceil(rows.length / STAFF_PAGE_SIZE));
   state.staffPage = Math.min(Math.max(1, state.staffPage), totalPages);
-  const start = (state.staffPage - 1) * pageSize;
-  const pageRows = rows.slice(start, start + pageSize);
+  const start = (state.staffPage - 1) * STAFF_PAGE_SIZE;
+  const pageRows = rows.slice(start, start + STAFF_PAGE_SIZE);
   if ($("#staffRowCount")) {
     $("#staffRowCount").textContent = rows.length
-      ? `Menampilkan ${start + 1}–${start + pageRows.length} dari ${rows.length} staff (Tab ${state.staffPage}/${totalPages})`
-      : "0 staff (Tab 1/1)";
+      ? `Menampilkan ${start + 1}–${start + pageRows.length} dari ${rows.length} staff`
+      : "0 staff";
   }
+  if ($("#staffTabInfo")) $("#staffTabInfo").textContent = `Tab ${state.staffPage} / ${totalPages} · ${STAFF_PAGE_SIZE} / tab`;
   renderPaginationGroup("staff", state.staffPage, totalPages);
   $("#staffTable").innerHTML = pageRows.length
     ? pageRows.map(s => `<tr><td>${escapeHTML(s.username)} ${s.role === "super_owner" ? '<span class="role-pill">PROTECTED</span>' : ""}</td><td><span class="role-pill role-${s.role}">${s.role.toUpperCase()}</span></td><td>${escapeHTML(formatDate(s.created_at))}</td><td>${s.role !== "super_owner" && s.id !== state.staff.id ? `<button class="mini-button" data-staff-delete="${s.id}">Delete</button>` : "—"}</td></tr>`).join("")
@@ -390,16 +388,13 @@ $("#generateForm").addEventListener("submit", async event => {
 $("#searchInput").addEventListener("input", () => { state.licensePage = 1; renderLicenses(); });
 $("#productFilter").addEventListener("change", () => { state.licensePage = 1; renderLicenses(); });
 $("#statusFilter").addEventListener("change", () => { state.licensePage = 1; renderLicenses(); });
-$("#licensePageSize")?.addEventListener("change", e => { state.licensePageSize = Number(e.target.value) || 10; state.licensePage = 1; renderLicenses(); });
 $("#refreshButton").addEventListener("click", () => syncDashboard(true));
 $("#refreshDevicesButton").addEventListener("click", () => loadDevices());
 $("#deviceSearchInput").addEventListener("input", () => { state.devicePage = 1; renderDevices(); });
 $("#deviceProductFilter").addEventListener("change", () => { state.devicePage = 1; renderDevices(); });
 $("#deviceStatusFilter").addEventListener("change", () => { state.devicePage = 1; renderDevices(); });
-$("#devicePageSize")?.addEventListener("change", e => { state.devicePageSize = Number(e.target.value) || 6; state.devicePage = 1; renderDevices(); });
 $("#staffSearchInput")?.addEventListener("input", () => { state.staffPage = 1; renderStaff(); });
 $("#staffRoleFilter")?.addEventListener("change", () => { state.staffPage = 1; renderStaff(); });
-$("#staffPageSize")?.addEventListener("change", e => { state.staffPageSize = Number(e.target.value) || 5; state.staffPage = 1; renderStaff(); });
 $("#globalMuteButton").addEventListener("click", () => { const action = state.globalMuted ? "unmute" : "mute"; confirmAction(action === "mute" ? "Mute semua license?" : "Unmute semua license?", "Status semua license yang belum expired akan diperbarui.", async () => { try { await api("/api/global", { method: "POST", body: JSON.stringify({ action }) }); state.globalMuted = action === "mute"; await syncDashboard(true); toast("Status global diperbarui."); } catch(e) { toast(e.message, true); } }); });
 $("#staffForm").addEventListener("submit", async event => { event.preventDefault(); try { await api("/api/staff", { method: "POST", body: JSON.stringify({ username: $("#staffUsername").value, password: $("#staffPassword").value, role: $("#staffRoleSelect").value }) }); $("#staffForm").reset(); await loadStaff(); toast("Staff berhasil ditambahkan."); } catch(e) { toast(e.message, true); } });
 $("#modalCancel").addEventListener("click", closeModal); $("#modalConfirm").addEventListener("click", runModalAction);
