@@ -68,7 +68,8 @@
 
       <section id="licensesPage" class="page-view hidden"><div class="page-intro"><div><p class="eyebrow">DATABASE / LICENSES</p><h1>License manager<span class="white-dot">.</span></h1><p class="muted-copy">Cari, filter, dan kelola semua license.</p></div><button id="refreshButton" class="outline-button">↻ Refresh</button></div>
         <section class="panel-card table-card"><div class="toolbar"><input id="searchInput" class="search-input" placeholder="Cari username atau license key..."><select id="productFilter"><option value="ALL">Semua produk</option></select><select id="statusFilter"><option value="ALL">Semua status</option><option>ACTIVE</option><option>MUTED</option><option>EXPIRED</option></select><button id="globalMuteButton" class="outline-button admin-only">Mute all</button></div>
-          <div class="table-wrap"><table><thead><tr><th>User</th><th>License key</th><th>Product</th><th>Status</th><th>Remaining</th><th>Created</th><th>Actions</th></tr></thead><tbody id="licenseTable"><tr><td colspan="7" class="empty-cell">Memuat data...</td></tr></tbody></table></div><div class="table-footer"><span id="rowCount">0 records</span><div id="licensePagination" class="pagination-bar"></div><span>Auto sync setiap 3 detik</span></div>
+          <div class="tab-menu-bar"><div class="tab-menu-left"><span class="tab-menu-label">MENU TAB</span><div class="pagination-bar" data-pagination="licenses"></div></div><div class="tab-menu-right"><label class="page-size-control"><span>Tampil</span><select id="licensePageSize"><option value="5">5 / tab</option><option value="10" selected>10 / tab</option><option value="20">20 / tab</option><option value="50">50 / tab</option></select></label></div></div>
+          <div class="table-wrap"><table><thead><tr><th>User</th><th>License key</th><th>Product</th><th>Status</th><th>Remaining</th><th>Created</th><th>Actions</th></tr></thead><tbody id="licenseTable"><tr><td colspan="7" class="empty-cell">Memuat data...</td></tr></tbody></table></div><div class="table-footer"><span id="rowCount">0 records</span><div id="licensePagination" class="pagination-bar" data-pagination="licenses"></div><span>Auto sync setiap 3 detik</span></div>
         </section>
       </section>
 
@@ -101,14 +102,34 @@
             </select>
           </div>
         </section>
+        <section class="panel-card device-tab-bar">
+          <div class="tab-menu-bar tab-menu-bar-flush">
+            <div class="tab-menu-left">
+              <span class="tab-menu-label">MENU TAB</span>
+              <div class="pagination-bar" data-pagination="devices"></div>
+            </div>
+            <div class="tab-menu-right">
+              <span id="deviceRowCountTop" class="muted-inline">0 licenses</span>
+              <label class="page-size-control">
+                <span>Tampil</span>
+                <select id="devicePageSize">
+                  <option value="3">3 / tab</option>
+                  <option value="6" selected>6 / tab</option>
+                  <option value="10">10 / tab</option>
+                  <option value="20">20 / tab</option>
+                </select>
+              </label>
+            </div>
+          </div>
+        </section>
         <div id="deviceAccountsList" class="device-accounts-list"></div>
         <div class="device-pagination-footer">
           <span id="deviceRowCount" class="muted-inline">0 licenses</span>
-          <div id="devicePagination" class="pagination-bar"></div>
+          <div id="devicePagination" class="pagination-bar" data-pagination="devices"></div>
         </div>
       </section>
 
-      <section id="staffPage" class="page-view hidden"><div class="page-intro"><div><p class="eyebrow">ACCESS CONTROL</p><h1>Staff management<span class="white-dot">.</span></h1><p class="muted-copy">Atur akun dan tingkat akses staff.</p></div></div><div class="content-grid"><section class="panel-card"><div class="section-heading"><div><p class="eyebrow">NEW ACCOUNT</p><h3>Tambah staff</h3></div></div><form id="staffForm" class="generator-form"><label>Username<input id="staffUsername" required minlength="3" maxlength="32"></label><label>Password<input id="staffPassword" type="password" required placeholder="Wajib diisi"></label><label>Role<select id="staffRoleSelect"></select></label><button class="btn-beam primary-button">＋ Tambah staff</button></form></section><section class="panel-card table-card"><div class="section-heading"><div><p class="eyebrow">TEAM</p><h3>Registered staff</h3></div></div><div class="table-wrap"><table><thead><tr><th>Username</th><th>Role</th><th>Created</th><th>Action</th></tr></thead><tbody id="staffTable"></tbody></table></div></section></div></section>
+      <section id="staffPage" class="page-view hidden"><div class="page-intro"><div><p class="eyebrow">ACCESS CONTROL</p><h1>Staff management<span class="white-dot">.</span></h1><p class="muted-copy">Atur akun dan tingkat akses staff.</p></div></div><div class="content-grid"><section class="panel-card"><div class="section-heading"><div><p class="eyebrow">NEW ACCOUNT</p><h3>Tambah staff</h3></div></div><form id="staffForm" class="generator-form"><label>Username<input id="staffUsername" required minlength="3" maxlength="32"></label><label>Password<input id="staffPassword" type="password" required placeholder="Wajib diisi"></label><label>Role<select id="staffRoleSelect"></select></label><button class="btn-beam primary-button">＋ Tambah staff</button></form></section><section class="panel-card table-card"><div class="section-heading"><div><p class="eyebrow">TEAM</p><h3>Registered staff</h3></div><span id="staffTotalBadge" class="limit-pill">0 STAFF</span></div><div class="toolbar staff-toolbar"><input id="staffSearchInput" class="search-input" placeholder="Cari username staff..."><select id="staffRoleFilter"><option value="ALL">Semua role</option><option value="super_owner">SUPER OWNER</option><option value="owner">OWNER</option><option value="reseller">RESELLER</option></select></div><div class="tab-menu-bar"><div class="tab-menu-left"><span class="tab-menu-label">MENU TAB</span><div class="pagination-bar" data-pagination="staff"></div></div><div class="tab-menu-right"><label class="page-size-control"><span>Tampil</span><select id="staffPageSize"><option value="5" selected>5 / tab</option><option value="10">10 / tab</option><option value="20">20 / tab</option><option value="50">50 / tab</option></select></label></div></div><div class="table-wrap"><table><thead><tr><th>Username</th><th>Role</th><th>Created</th><th>Action</th></tr></thead><tbody id="staffTable"><tr><td colspan="4" class="empty-cell">Memuat data...</td></tr></tbody></table></div><div class="table-footer"><span id="staffRowCount">0 staff</span><div id="staffPagination" class="pagination-bar" data-pagination="staff"></div></div></section></div></section>
 
       <section id="logsPage" class="page-view hidden"><div class="page-intro"><div><p class="eyebrow">SECURITY / ACTIVITY</p><h1>Audit logs<span class="white-dot">.</span></h1><p class="muted-copy">Riwayat aktivitas staff.</p></div></div><section class="panel-card table-card"><div class="table-wrap"><table><thead><tr><th>Time</th><th>Staff</th><th>Role</th><th>Action</th><th>Target</th><th>Details</th></tr></thead><tbody id="logsTable"></tbody></table></div></section></section>
     </main>
