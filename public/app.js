@@ -3,11 +3,16 @@ import { CONFIG } from "/config.js";
 const $ = (selector) => document.querySelector(selector);
 const state = {
   staff: null,
+  staffList: [],
   licenses: [],
   deviceLicenses: [],
   deviceSummary: null,
   licensePage: 1,
+  licensePageSize: 10,
   devicePage: 1,
+  devicePageSize: 6,
+  staffPage: 1,
+  staffPageSize: 5,
   revision: -1,
   activeView: "overview",
   syncBusy: false,
@@ -20,34 +25,39 @@ const escapeHTML = (value = "") => String(value).replace(/[&<>"']/g, c => ({"&":
 const isAdmin = () => ["super_owner", "owner"].includes(state.staff?.role);
 const formatDate = value => value ? new Date(value).toLocaleString("id-ID", { dateStyle: "medium", timeStyle: "short" }) : "—";
 const MAX_DEVICE_LIMIT = 5;
-const LICENSE_PAGE_SIZE = 10;
-const DEVICE_PAGE_SIZE = 6;
 const formatLimitLabel = (count, limit) => `${count} / ${limit} DEVICES`;
 
 function renderPagination(container, currentPage, totalPages, type) {
   if (!container) return;
-  if (totalPages <= 0) { container.innerHTML = ""; return; }
+  const safeTotal = Math.max(1, Number(totalPages) || 1);
+  const safeCurrent = Math.min(Math.max(1, Number(currentPage) || 1), safeTotal);
   const pages = [];
-  if (totalPages <= 7) {
-    for (let i = 1; i <= totalPages; i++) pages.push(i);
+  if (safeTotal <= 7) {
+    for (let i = 1; i <= safeTotal; i++) pages.push(i);
   } else {
     pages.push(1);
-    const start = Math.max(2, currentPage - 1);
-    const end = Math.min(totalPages - 1, currentPage + 1);
+    const start = Math.max(2, safeCurrent - 1);
+    const end = Math.min(safeTotal - 1, safeCurrent + 1);
     if (start > 2) pages.push("...");
     for (let i = start; i <= end; i++) pages.push(i);
-    if (end < totalPages - 1) pages.push("...");
-    pages.push(totalPages);
+    if (end < safeTotal - 1) pages.push("...");
+    pages.push(safeTotal);
   }
   const buttons = [
-    `<button type="button" class="page-tab page-nav" data-page-type="${type}" data-page="${currentPage - 1}" ${currentPage <= 1 ? "disabled" : ""} aria-label="Sebelumnya">‹</button>`,
+    `<button type="button" class="page-tab page-nav" data-page-type="${type}" data-page="${safeCurrent - 1}" ${safeCurrent <= 1 ? "disabled" : ""} aria-label="Sebelumnya">‹</button>`,
     ...pages.map(p => p === "..."
       ? `<span class="page-ellipsis">…</span>`
-      : `<button type="button" class="page-tab${p === currentPage ? " active" : ""}" data-page-type="${type}" data-page="${p}">Tab ${p}</button>`
+      : `<button type="button" class="page-tab${p === safeCurrent ? " active" : ""}" data-page-type="${type}" data-page="${p}">Tab ${p}</button>`
     ),
-    `<button type="button" class="page-tab page-nav" data-page-type="${type}" data-page="${currentPage + 1}" ${currentPage >= totalPages ? "disabled" : ""} aria-label="Berikutnya">›</button>`
+    `<button type="button" class="page-tab page-nav" data-page-type="${type}" data-page="${safeCurrent + 1}" ${safeCurrent >= safeTotal ? "disabled" : ""} aria-label="Berikutnya">›</button>`
   ];
   container.innerHTML = buttons.join("");
+}
+
+function renderPaginationGroup(type, currentPage, totalPages) {
+  document.querySelectorAll(`[data-pagination="${type}"]`).forEach(container => {
+    renderPagination(container, currentPage, totalPages, type);
+  });
 }
 
 async function api(url, options = {}) {
@@ -137,14 +147,15 @@ function filteredLicenses() {
 function statusHTML(status) { return `<span class="status-pill status-${status.toLowerCase()}">${status}</span>`; }
 function renderLicenses() {
   const rows = filteredLicenses();
-  const totalPages = Math.max(1, Math.ceil(rows.length / LICENSE_PAGE_SIZE));
+  const pageSize = Math.max(1, Number(state.licensePageSize) || 10);
+  const totalPages = Math.max(1, Math.ceil(rows.length / pageSize));
   state.licensePage = Math.min(Math.max(1, state.licensePage), totalPages);
-  const start = (state.licensePage - 1) * LICENSE_PAGE_SIZE;
-  const pageRows = rows.slice(start, start + LICENSE_PAGE_SIZE);
+  const start = (state.licensePage - 1) * pageSize;
+  const pageRows = rows.slice(start, start + pageSize);
   $("#rowCount").textContent = rows.length
     ? `Menampilkan ${start + 1}–${start + pageRows.length} dari ${rows.length} records (Tab ${state.licensePage}/${totalPages})`
-    : "0 records";
-  renderPagination($("#licensePagination"), state.licensePage, rows.length ? totalPages : 0, "licenses");
+    : "0 records (Tab 1/1)";
+  renderPaginationGroup("licenses", state.licensePage, totalPages);
   $("#licenseTable").innerHTML = pageRows.length ? pageRows.map(item => {
     const status = licenseStatus(item);
     const toggle = status === "MUTED" ? "unmute" : "mute";
@@ -197,18 +208,23 @@ function renderDevices() {
 
   const container = $("#deviceAccountsList");
   if (!filtered.length) {
-    $("#deviceRowCount").textContent = "0 licenses";
-    renderPagination($("#devicePagination"), 1, 0, "devices");
+    state.devicePage = 1;
+    $("#deviceRowCount").textContent = "0 licenses (Tab 1/1)";
+    if ($("#deviceRowCountTop")) $("#deviceRowCountTop").textContent = "0 licenses (Tab 1/1)";
+    renderPaginationGroup("devices", 1, 1);
     container.innerHTML = `<section class="panel-card"><div class="empty-cell">Tidak ada user license atau device yang cocok.</div></section>`;
     return;
   }
 
-  const totalPages = Math.max(1, Math.ceil(filtered.length / DEVICE_PAGE_SIZE));
+  const pageSize = Math.max(1, Number(state.devicePageSize) || 6);
+  const totalPages = Math.max(1, Math.ceil(filtered.length / pageSize));
   state.devicePage = Math.min(Math.max(1, state.devicePage), totalPages);
-  const start = (state.devicePage - 1) * DEVICE_PAGE_SIZE;
-  const pageItems = filtered.slice(start, start + DEVICE_PAGE_SIZE);
-  $("#deviceRowCount").textContent = `Menampilkan ${start + 1}–${start + pageItems.length} dari ${filtered.length} licenses (Tab ${state.devicePage}/${totalPages})`;
-  renderPagination($("#devicePagination"), state.devicePage, totalPages, "devices");
+  const start = (state.devicePage - 1) * pageSize;
+  const pageItems = filtered.slice(start, start + pageSize);
+  const countLabel = `Menampilkan ${start + 1}–${start + pageItems.length} dari ${filtered.length} licenses (Tab ${state.devicePage}/${totalPages})`;
+  $("#deviceRowCount").textContent = countLabel;
+  if ($("#deviceRowCountTop")) $("#deviceRowCountTop").textContent = countLabel;
+  renderPaginationGroup("devices", state.devicePage, totalPages);
 
   const canManage = isAdmin();
   container.innerHTML = pageItems.map(lic => {
@@ -280,8 +296,39 @@ async function syncDashboard(force = false) {
   } catch (e) { setConnection(false); if (e.message.includes("login")) { state.staff = null; $("#dashboardView").classList.add("hidden"); $("#loginView").classList.remove("hidden"); } }
   finally { state.syncBusy = false; }
 }
+function filteredStaff() {
+  const q = ($("#staffSearchInput")?.value || "").trim().toLowerCase();
+  const role = $("#staffRoleFilter")?.value || "ALL";
+  return (state.staffList || []).filter(s =>
+    (!q || String(s.username || "").toLowerCase().includes(q)) &&
+    (role === "ALL" || s.role === role)
+  );
+}
+function renderStaff() {
+  const allCount = (state.staffList || []).length;
+  if ($("#staffTotalBadge")) $("#staffTotalBadge").textContent = `${allCount} STAFF`;
+  const rows = filteredStaff();
+  const pageSize = Math.max(1, Number(state.staffPageSize) || 5);
+  const totalPages = Math.max(1, Math.ceil(rows.length / pageSize));
+  state.staffPage = Math.min(Math.max(1, state.staffPage), totalPages);
+  const start = (state.staffPage - 1) * pageSize;
+  const pageRows = rows.slice(start, start + pageSize);
+  if ($("#staffRowCount")) {
+    $("#staffRowCount").textContent = rows.length
+      ? `Menampilkan ${start + 1}–${start + pageRows.length} dari ${rows.length} staff (Tab ${state.staffPage}/${totalPages})`
+      : "0 staff (Tab 1/1)";
+  }
+  renderPaginationGroup("staff", state.staffPage, totalPages);
+  $("#staffTable").innerHTML = pageRows.length
+    ? pageRows.map(s => `<tr><td>${escapeHTML(s.username)} ${s.role === "super_owner" ? '<span class="role-pill">PROTECTED</span>' : ""}</td><td><span class="role-pill role-${s.role}">${s.role.toUpperCase()}</span></td><td>${escapeHTML(formatDate(s.created_at))}</td><td>${s.role !== "super_owner" && s.id !== state.staff.id ? `<button class="mini-button" data-staff-delete="${s.id}">Delete</button>` : "—"}</td></tr>`).join("")
+    : `<tr><td colspan="4" class="empty-cell">${allCount ? "Tidak ada staff yang cocok." : "Belum ada staff."}</td></tr>`;
+}
 async function loadStaff() {
-  try { const result = await api("/api/staff"); $("#staffTable").innerHTML = result.data.map(s => `<tr><td>${escapeHTML(s.username)} ${s.role === "super_owner" ? '<span class="role-pill">PROTECTED</span>' : ""}</td><td><span class="role-pill role-${s.role}">${s.role.toUpperCase()}</span></td><td>${escapeHTML(formatDate(s.created_at))}</td><td>${s.role !== "super_owner" && s.id !== state.staff.id ? `<button class="mini-button" data-staff-delete="${s.id}">Delete</button>` : "—"}</td></tr>`).join("") || `<tr><td colspan="4" class="empty-cell">Belum ada staff.</td></tr>`; } catch(e) { toast(e.message, true); }
+  try {
+    const result = await api("/api/staff");
+    state.staffList = result.data || [];
+    renderStaff();
+  } catch(e) { toast(e.message, true); }
 }
 async function loadLogs() {
   try { const result = await api("/api/logs"); $("#logsTable").innerHTML = result.data.map(log => `<tr><td>${escapeHTML(formatDate(log.created_at))}</td><td>${escapeHTML(log.actor_username)}</td><td>${escapeHTML(log.actor_role)}</td><td><span class="role-pill">${escapeHTML(log.action)}</span></td><td colspan="2">${escapeHTML(log.detail || "—")}</td></tr>`).join("") || `<tr><td colspan="6" class="empty-cell">Belum ada aktivitas.</td></tr>`; } catch(e) { toast(e.message, true); }
@@ -343,11 +390,16 @@ $("#generateForm").addEventListener("submit", async event => {
 $("#searchInput").addEventListener("input", () => { state.licensePage = 1; renderLicenses(); });
 $("#productFilter").addEventListener("change", () => { state.licensePage = 1; renderLicenses(); });
 $("#statusFilter").addEventListener("change", () => { state.licensePage = 1; renderLicenses(); });
+$("#licensePageSize")?.addEventListener("change", e => { state.licensePageSize = Number(e.target.value) || 10; state.licensePage = 1; renderLicenses(); });
 $("#refreshButton").addEventListener("click", () => syncDashboard(true));
 $("#refreshDevicesButton").addEventListener("click", () => loadDevices());
 $("#deviceSearchInput").addEventListener("input", () => { state.devicePage = 1; renderDevices(); });
 $("#deviceProductFilter").addEventListener("change", () => { state.devicePage = 1; renderDevices(); });
 $("#deviceStatusFilter").addEventListener("change", () => { state.devicePage = 1; renderDevices(); });
+$("#devicePageSize")?.addEventListener("change", e => { state.devicePageSize = Number(e.target.value) || 6; state.devicePage = 1; renderDevices(); });
+$("#staffSearchInput")?.addEventListener("input", () => { state.staffPage = 1; renderStaff(); });
+$("#staffRoleFilter")?.addEventListener("change", () => { state.staffPage = 1; renderStaff(); });
+$("#staffPageSize")?.addEventListener("change", e => { state.staffPageSize = Number(e.target.value) || 5; state.staffPage = 1; renderStaff(); });
 $("#globalMuteButton").addEventListener("click", () => { const action = state.globalMuted ? "unmute" : "mute"; confirmAction(action === "mute" ? "Mute semua license?" : "Unmute semua license?", "Status semua license yang belum expired akan diperbarui.", async () => { try { await api("/api/global", { method: "POST", body: JSON.stringify({ action }) }); state.globalMuted = action === "mute"; await syncDashboard(true); toast("Status global diperbarui."); } catch(e) { toast(e.message, true); } }); });
 $("#staffForm").addEventListener("submit", async event => { event.preventDefault(); try { await api("/api/staff", { method: "POST", body: JSON.stringify({ username: $("#staffUsername").value, password: $("#staffPassword").value, role: $("#staffRoleSelect").value }) }); $("#staffForm").reset(); await loadStaff(); toast("Staff berhasil ditambahkan."); } catch(e) { toast(e.message, true); } });
 $("#modalCancel").addEventListener("click", closeModal); $("#modalConfirm").addEventListener("click", runModalAction);
@@ -392,6 +444,10 @@ document.addEventListener("click", async event => {
         state.devicePage = nextPage;
         renderDevices();
         $("#devicesPage")?.scrollIntoView({ behavior: "smooth", block: "start" });
+      } else if (pageBtn.dataset.pageType === "staff") {
+        state.staffPage = nextPage;
+        renderStaff();
+        $("#staffPage")?.scrollIntoView({ behavior: "smooth", block: "start" });
       }
     }
     return;
