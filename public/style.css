@@ -44,10 +44,19 @@
 .limit-preset-btn.active{border-color:#a3e6bf;background:#a3e6bf22;color:#eafff0}
 .table-footer{align-items:center;gap:12px;flex-wrap:wrap}
 .device-pagination-footer{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-top:16px;padding:12px 16px;background:linear-gradient(145deg,#101010,#090909);border:1px solid #222;border-radius:13px}
+.device-tab-bar{padding:12px 16px;margin-bottom:14px}
+.tab-menu-bar{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:12px 20px;border-top:1px solid #1f1f1f;background:#0d0d0d}
+.tab-menu-bar-flush{padding:0;border-top:0;background:transparent}
+.tab-menu-left,.tab-menu-right{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.tab-menu-label{font-size:9px;letter-spacing:.15em;font-weight:800;color:#888;text-transform:uppercase;padding:5px 9px;border:1px solid #262626;border-radius:7px;background:#131313}
+.page-size-control{display:inline-flex;align-items:center;gap:7px;font-size:10px;color:#888;font-weight:600}
+.page-size-control select{height:30px;background:#141414;border:1px solid #2b2b2b;border-radius:8px;color:#ddd;padding:0 10px;font-size:10px;font-weight:700;outline:none;cursor:pointer;transition:border .15s}
+.page-size-control select:hover,.page-size-control select:focus{border-color:#777;color:#fff}
+.staff-toolbar .search-input{max-width:none;flex:1 1 160px}
 .pagination-bar{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
 .page-tab{min-width:34px;height:30px;padding:0 10px;border-radius:8px;border:1px solid #2b2b2b;background:#121212;color:#bdbdbd;font-size:10px;font-weight:700;letter-spacing:.03em;transition:.15s}
 .page-tab.page-nav{padding:0 8px;font-size:13px}
 .page-tab:hover:not(:disabled){border-color:#777;color:#fff;background:#1b1b1b}
 .page-tab.active{border-color:#a3e6bf;background:#a3e6bf22;color:#eafff0}
 .page-ellipsis{color:#666;font-size:11px;padding:0 4px}
-@media(max-width:700px){.device-account-head{padding:14px 16px}.device-filter-bar{padding:12px}.device-pagination-footer{justify-content:center}.table-footer{justify-content:center}}
+@media(max-width:700px){.device-account-head{padding:14px 16px}.device-filter-bar,.device-tab-bar{padding:12px}.tab-menu-bar{padding:12px 14px}.device-pagination-footer{justify-content:center}.table-footer{justify-content:center}}
